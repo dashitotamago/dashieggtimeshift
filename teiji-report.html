@@ -507,7 +507,8 @@ function buildReport() {
     const prevReport = prevId ? reports[prevId] : null;
     if (prevReport) {
       state.report = {
-        sales: prevReport.sales || "",
+        // 前の時間帯から持ち越すのは「人件費(労働時間・人)」「売切(欠品商品)」「20分オーバー件数」「呼び込み回数」。売上は毎回入力し直す
+        sales: "",
         overCount: prevReport.overCount || "0",
         callOutCount: prevReport.callOutCount || "0",
         missingItems: prevReport.missingItems || "",
@@ -802,7 +803,7 @@ function render() {
 
       <div class="card">
         <div style="font-size:14px;font-weight:700;margin-bottom:8px">📝 報告内容の入力</div>
-        ${state.checkpoint !== "13" ? `<p class="note" style="margin-top:0">前の時間帯（${state.checkpoint === "15" ? "13時" : "15時"}）の内容を引き継いでいます。必要に応じて書き換えてください。</p>` : ""}
+        ${state.checkpoint !== "13" ? `<p class="note" style="margin-top:0">前の時間帯（${state.checkpoint === "15" ? "13時" : "15時"}）の売切（欠品商品）・20分オーバー件数・呼び込み回数を引き継いでいます（人件費の労働時間・人も自動で引き継がれます）。売上はこの時間帯の分を入力してください。</p>` : ""}
 
         <div class="note" style="font-weight:700;color:var(--ink)">誰が何時間入っているか（その日の開始からこの時点までの累計・手動で追加・削除・変更できます）</div>
         ${shiftWarningHtml()}
