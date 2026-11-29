@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
 <title>定時報告作成</title>
 <style>
   :root {
@@ -225,6 +227,7 @@ const state = {
   monthBudget: 0,
   confirmedMonth: {},
   reportDirty: true,
+  offlineMode: false, // 通信が無い状態で開いた(確定シフト・引き継ぎ・保存なしの手入力モード)
   report: { sales: "", overCount: "0", callOutCount: "0", missingItems: "", staffHours: [] },
   priorStaffHours: [],
   nextMonthHolidays: [],
@@ -425,6 +428,7 @@ async function applyBatch(b, keepReport) {
   const nextCfg = nextMKey !== mKey ? (cfgAll["config:" + nextMKey] || null) : null;
   _allCfgCache = Promise.resolve(cfgAll);
   state.staffDirectory = normalizeStaffDirectory(v.staffList);
+  try { localStorage.setItem("teijiStaffNames", JSON.stringify(state.staffDirectory.map((x) => x.name))); } catch (e) {}
   state.holidays = (cfg && cfg.holidays) || [];
   state.dateOverrides = (cfg && cfg.dateOverrides) || {};
   state.nextMonthHolidays = (nextCfg && nextCfg.holidays) || [];
@@ -437,6 +441,7 @@ async function applyBatch(b, keepReport) {
   state.confirmedMonth = v["confirmed:" + mKey] || {};
   state.confirmed = state.confirmedMonth[date] || {};
   state.avgWage = v.avgWageForReport != null ? v.avgWageForReport : 1200;
+  try { localStorage.setItem("teijiAvgWage", String(state.avgWage)); } catch (e) {}
   state.monthBudget = Number(v["monthBudget:" + mKey]) || 0;
   { const pd = new Date(date + "T00:00:00"); pd.setDate(pd.getDate() - 1); const pr = v[`teijiReport:${dateKey(pd)}:close`]; state.prevAfterCloseSales = Number(pr && pr.afterCloseSales) || 0; }
   state.dayReports = { "13": v[`teijiReport:${date}:13`] || null, "15": v[`teijiReport:${date}:15`] || null, close: v[`teijiReport:${date}:close`] || null };
@@ -455,7 +460,43 @@ function defaultCheckpoint() {
   return r["15"] ? "close" : "15";
 }
 
+function isOffline() { return typeof navigator !== "undefined" && navigator.onLine === false; }
+function loadOfflineDay() {
+  // 通信が無い時: 確定シフト・前回の報告・保存データは読まず、手入力だけで報告文を作れる状態にする
+  ++loadSeq;
+  state.offlineMode = true;
+  state.touched = false;
+  state.cpChosen = false;
+  state.checkpoint = "13";
+  try { state.staffDirectory = normalizeStaffDirectory(JSON.parse(localStorage.getItem("teijiStaffNames") || "[]")); } catch (e) { state.staffDirectory = []; }
+  state.confirmed = {}; state.confirmedMonth = {};
+  state.dayReports = { "13": null, "15": null, close: null };
+  state.prevAfterCloseSales = 0;
+  state.priorStaffHours = [];
+  try { const w = Number(localStorage.getItem("teijiAvgWage")); if (w > 0) state.avgWage = w; } catch (e) {}
+  state.report = { ...blankReport() };
+  state.reportDirty = true;
+  state.loading = false;
+  render();
+}
+async function onBackOnline() {
+  render();
+  if (!state.offlineMode) return;
+  // 通信が戻ったら最新のデータを読み込む。入力中の報告は残す
+  const date = state.targetDate, mKey = date.slice(0, 7);
+  const keys = ["staffList", "slotsConfig", "avgWageForReport", `confirmed:${mKey}`, `monthBudget:${mKey}`, `teijiReport:${date}:13`, `teijiReport:${date}:15`, `teijiReport:${date}:close`, `teijiReport:${prevDateKey(date)}:close`];
+  const fresh = await apiBatch(keys, ["slotsConfig:", "config:"]);
+  if (date !== state.targetDate) return;
+  writeCache(date, fresh);
+  state.offlineMode = false;
+  await applyBatch(fresh, true);
+}
+window.addEventListener("online", onBackOnline);
+window.addEventListener("offline", () => render());
+
 async function loadDayData() {
+  if (isOffline()) { loadOfflineDay(); return; }
+  state.offlineMode = false;
   const seq = ++loadSeq;
   const date = state.targetDate;
   const mKey = date.slice(0, 7);
@@ -487,6 +528,7 @@ function sameHours(a, b) {
 }
 function buildReport() {
   state.priorStaffHours = [];
+  if (state.offlineMode) { state.report = { ...blankReport() }; state.reportDirty = true; return; }
   const reports = state.dayReports || {};
   const savedReport = reports[state.checkpoint];
   state.shiftNotice = "";
@@ -524,6 +566,7 @@ function buildReport() {
 
 function changeDate(v) { state.targetDate = v; loadDayData(); }
 function changeCheckpoint(cp) {
+  if (cp === "close" && isOffline()) { flash("クローズ報告は、通信がある時だけ作れます", true); return; }
   state.checkpoint = cp;
   state.cpChosen = true;
   state.touched = false;
@@ -682,6 +725,7 @@ async function setStrict(key, value) {
   return false;
 }
 function saveReport() {
+  if (isOffline()) { flash("通信が無いため保存できません。報告文はそのままコピーできます", true); return; }
   if (photoCheckNeeded()) { flash("レジ締め後売上の写真を送信したら、チェックを入れてください", true); return; }
   if (state.checkpoint === "close") {
     // クローズ報告: 最終の人件費・予算・売上から予算達成を記録(シフト提出サイト・従業員管理サイトで集計に使う)
@@ -730,8 +774,7 @@ function generateReportText() {
   const lines = [
     title,
     `売上（税抜）：${fmtNum(sales)}${afterCloseToday() > 0 ? `（レジ締め後売上 ${fmtNum(afterCloseToday())}円を含む）` : ""}`,
-    `予算：${fmtNum(budget)}（${budgetBreakdownText()}）`,
-    `予算達成率：${achieveRate.toFixed(1)}%`,
+    ...(state.offlineMode ? [] : [`予算：${fmtNum(budget)}（${budgetBreakdownText()}）`, `予算達成率：${achieveRate.toFixed(1)}%`]),
     `人件費：${fmtNum(labor)}`,
     `労働時間：${fmtH(hours)}時間`,
   ];
@@ -751,7 +794,7 @@ function generateReportText() {
 
 function copyReportText() {
   if (photoCheckNeeded()) { flash("レジ締め後売上の写真を送信したら、チェックを入れてください", true); return; }
-  if (state.reportDirty) {
+  if (state.reportDirty && !isOffline()) {
     flash("先に「この内容を保存」を押してください");
     return;
   }
@@ -778,19 +821,40 @@ function render() {
   const labor = totalLaborCost();
   const hoursTotal = totalLaborHours();
 
+  function staffNameField(cur, i) {
+    const names = (state.staffDirectory || []).map((x) => x.name).filter(Boolean);
+    if (!names.length) return `<input type="text" placeholder="名前" value="${esc(cur)}" onchange="updateStaffHourRow(${i},'name',this.value)" />`;
+    const list = cur && !names.includes(cur) ? [...names, cur] : names;
+    return `<select onchange="updateStaffHourRow(${i},'name',this.value)" style="flex:1;min-width:0;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:14px;background:#fff">
+      <option value="">選択してください</option>${list.map((n) => `<option value="${esc(n)}" ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}
+    </select>`;
+  }
   let staffRows = "";
   state.report.staffHours.forEach((s, i) => {
     const cost = (Number(s.hours) || 0) * state.avgWage;
     staffRows += `<div class="adj-row">
-      <input type="text" placeholder="名前" value="${esc(s.name)}" onchange="updateStaffHourRow(${i},'name',this.value)" />
+      ${staffNameField(s.name, i)}
       <input type="number" step="0.25" placeholder="時間" value="${s.hours}" style="max-width:80px" onchange="updateStaffHourRow(${i},'hours',this.value)" />
       <span style="font-size:12px;color:var(--muted)">h（${fmtYen(cost)}）</span>
       <button class="remove-btn" onclick="removeStaffHourRow(${i})">削除</button>
     </div>`;
   });
 
+  const offBanner = isOffline() ? `<div style="background:#fff3e0;color:#8a4b00;text-align:center;font-size:14px;font-weight:700;padding:10px">📶 オフライン：確定シフト・前回の報告の読み込みと保存はできません。人と時間を手入力して、報告文をコピーできます（クローズ報告は通信がある時だけ）</div>` : "";
+  if (isOffline() && state.checkpoint === "close") {
+    root.innerHTML = `
+    <header><h1 class="disp">📋 定時報告作成</h1></header>
+    ${offBanner}
+    <div class="wrap"><div class="card">
+      <label class="field-label" style="margin-top:0">報告タイミング</label>
+      <div class="checkpoint-tabs">${CHECKPOINTS.map((c) => `<button class="checkpoint-btn ${state.checkpoint === c.id ? "active" : ""}" onclick="${c.id === "close" ? "" : `changeCheckpoint('${c.id}')`}">${c.label}</button>`).join("")}</div>
+      <p class="note" style="font-weight:700;margin-top:14px">クローズ報告は、通信がある時だけ作れます。13時・15時のボタンを押すと、手入力の報告に戻れます。</p>
+    </div></div>`;
+    return;
+  }
   root.innerHTML = `
     <header><h1 class="disp">📋 定時報告作成</h1></header>
+    ${offBanner}
     <div class="wrap">
       <div class="card">
         <label class="field-label">対象日</label>
@@ -806,11 +870,11 @@ function render() {
         ${state.checkpoint !== "13" ? `<p class="note" style="margin-top:0">前の時間帯（${state.checkpoint === "15" ? "13時" : "15時"}）の売切（欠品商品）・20分オーバー件数・呼び込み回数を引き継いでいます（人件費の労働時間・人も自動で引き継がれます）。売上はこの時間帯の分を入力してください。</p>` : ""}
 
         <div class="note" style="font-weight:700;color:var(--ink)">誰が何時間入っているか（その日の開始からこの時点までの累計・手動で追加・削除・変更できます）</div>
-        ${shiftWarningHtml()}
+        ${isOffline() || state.offlineMode ? "" : shiftWarningHtml()}
         ${staffRows}
         <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
           <button class="add-btn" onclick="addStaffHourRow()">＋ スタッフを追加</button>
-          <button class="add-btn" style="background:var(--blue)" onclick="refillStaffHoursFromShift()">🔄 シフトから取得し直す</button>
+          ${isOffline() ? "" : `<button class="add-btn" style="background:var(--blue)" onclick="refillStaffHoursFromShift()">🔄 シフトから取得し直す</button>`}
         </div>
         <p class="note">労働時間・人件費は、この一覧の合計（時間 × 平均時給）から計算されます。</p>
 
@@ -843,13 +907,13 @@ function render() {
         <label class="field-label" style="margin-top:10px">欠品商品（あれば入力）</label>
         <textarea rows="2" onchange="updateReportField('missingItems', this.value)">${esc(state.report.missingItems)}</textarea>
 
-        <button class="save-btn" style="margin-top:16px" onclick="saveReport()">💾 この内容を保存</button>
+        <button class="save-btn" style="margin-top:16px;${isOffline() ? "background:var(--muted2);cursor:not-allowed" : ""}" onclick="saveReport()">${isOffline() ? "💾 保存（オフラインのため不可）" : "💾 この内容を保存"}</button>
       </div>
 
       <div class="card">
         <div style="font-size:14px;font-weight:700;margin-bottom:4px">✅ 生成された報告文</div>
         <textarea id="reportTextArea" readonly class="report-text" rows="10">${esc(generateReportText())}</textarea>
-        <button id="copyReportBtn" class="submit-btn" style="${state.reportDirty ? "background:var(--muted2);cursor:not-allowed" : ""}" onclick="copyReportText()">${state.reportDirty ? "⚠ 先に保存してください" : "📋 報告文をコピー"}</button>
+        <button id="copyReportBtn" class="submit-btn" style="${state.reportDirty && !isOffline() ? "background:var(--muted2);cursor:not-allowed" : ""}" onclick="copyReportText()">${state.reportDirty && !isOffline() ? "⚠ 先に保存してください" : "📋 報告文をコピー"}</button>
       </div>
 
       <div class="card">
@@ -905,6 +969,8 @@ window.setAfterCloseSent = setAfterCloseSent;
 window.saveMonthBudget = saveMonthBudget;
 
 (async function boot() {
+  try { if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw-teiji.js").catch(() => {}); } catch (e) {}
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   await loadDayData();
 })();
 </script>
