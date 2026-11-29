@@ -1,12 +1,14 @@
-// 打刻アプリ用: ページ本体を端末に保存して、Wi-Fiが無くても開けるようにする
-const CACHE = "clock-offline-v1";
+// 打刻アプリ: ページ本体を端末に保存して、Wi-Fiが無くても開けるようにする
+// (GitHub Pagesは同じドメインを複数のアプリで共有するため、キャッシュ名は打刻アプリ専用にしてある)
+const PREFIX = "clock-offline-";
+const CACHE = PREFIX + "v1";
 self.addEventListener("install", (e) => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then((c) => c.add("./").catch(() => {})));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+    caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())
   );
 });
 self.addEventListener("fetch", (e) => {
@@ -22,7 +24,7 @@ self.addEventListener("fetch", (e) => {
         return res;
       })
       .catch(() =>
-        caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match("./", { ignoreSearch: true }))
+        caches.open(CACHE).then((c) => c.match(req, { ignoreSearch: true }).then((r) => r || c.match("./", { ignoreSearch: true })))
       )
   );
 });
