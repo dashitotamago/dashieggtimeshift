@@ -4,6 +4,9 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>打刻</title>
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="打刻" />
 <style>
   :root {
     --bg: #F6F3EC; --ink: #22282F; --border: #DED7C6;
@@ -90,15 +93,19 @@ async function apiSet(key, value) {
   } catch (e) { console.error("apiSet failed", key, e); return false; }
 }
 async function apiSavePhoto(base64, filename) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 30000);
   try {
     const res = await fetch(CONFIG.API_URL, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({ action: "savePhoto", base64, filename }),
+      signal: ctrl.signal,
     });
     const data = await res.json();
     return data; // { url, fileId } on success, or { error: "..." } on failure
   } catch (e) { console.error("apiSavePhoto failed", e); return { error: String(e) }; }
+  finally { clearTimeout(t); }
 }
 async function apiAction(payload) {
   try {
@@ -129,6 +136,8 @@ const state = {
   showRegister: false,
   registerFlash: "",
   adminPasswordValue: null,
+  pendingCount: 0,
+  offline: typeof navigator !== "undefined" && navigator.onLine === false,
 };
 
 function flash(msg) {
@@ -151,8 +160,21 @@ function genToken() {
 
 async function checkDeviceAuthorized() {
   const local = getLocalDeviceToken();
-  const authorized = await apiGet("authorizedDeviceToken");
-  state.deviceAuthorized = !!local && !!authorized && local === authorized;
+  let authorized = null, netOk = true;
+  try {
+    const res = await fetch(`${CONFIG.API_URL}?action=get&key=authorizedDeviceToken`);
+    const data = await res.json();
+    if (!data || data.error) throw new Error("bad response");
+    authorized = (data.value == null || data.value === "") ? null : JSON.parse(data.value);
+  } catch (e) { netOk = false; }
+  if (netOk) {
+    state.deviceAuthorized = !!local && !!authorized && local === authorized;
+    try { localStorage.setItem("clockAuthCache", state.deviceAuthorized ? local : ""); } catch (e) {}
+  } else {
+    // 通信できない時は、最後に確認できた「登録済み」の結果を使う(オフラインでも打刻できるように)
+    let cached = ""; try { cached = localStorage.getItem("clockAuthCache") || ""; } catch (e) {}
+    state.deviceAuthorized = !!local && cached === local;
+  }
   state.deviceCheckDone = true;
   render();
 }
@@ -177,9 +199,21 @@ async function registerThisDevice() {
 }
 
 async function loadStaff() {
-  state.loading = true; render();
-  const list = await apiGet("staffList");
-  state.staffDirectory = normalizeStaffDirectory(list);
+  let cached = null;
+  try { cached = JSON.parse(localStorage.getItem("clockStaffCache") || "null"); } catch (e) {}
+  if (cached && cached.length) {
+    state.staffDirectory = normalizeStaffDirectory(cached); // 前回の一覧を先に表示(通信できなくても選べる)
+    state.loading = false;
+  } else { state.loading = true; }
+  render();
+  try {
+    const res = await fetch(`${CONFIG.API_URL}?action=get&key=staffList`);
+    const data = await res.json();
+    if (!data || data.error) throw new Error("bad response");
+    const list = (data.value == null || data.value === "") ? null : JSON.parse(data.value);
+    state.staffDirectory = normalizeStaffDirectory(list);
+    try { localStorage.setItem("clockStaffCache", JSON.stringify(list || [])); } catch (e) {}
+  } catch (e) { console.error("loadStaff failed (cache used)", e); }
   state.loading = false;
   render();
 }
@@ -262,41 +296,71 @@ async function commitPunch(base64) {
   const type = state.selectedType;
   const filename = `${name}_${dKey}_${type}_${now.getTime()}`;
   const punchKey = `punch:${dKey}:${name}`;
-
-  // 1) 写真保存(失敗しても打刻自体は記録する)
   const needPhoto = base64 != null;
-  const photoResult = needPhoto ? await apiSavePhoto(base64, filename) : null;
-  const photoOk = !needPhoto || !!(photoResult && photoResult.url);
-  const record = { type, time: now.toISOString(), photoUrl: (needPhoto && photoOk) ? photoResult.url : "" };
 
-  // 2) 打刻記録(再試行付き・サーバー確認つき)。失敗したら端末に保留して自動再送
-  const saved = await savePunchReliably(punchKey, record);
-  if (!saved) addPending({ key: punchKey, record });
-
-  // 3) LINE送信は打刻が確定してから
-  let lineResult = null;
-  if (saved && type === "in" && needPhoto && photoOk && photoResult.fileId) {
-    lineResult = await apiAction({ action: "notifyLineClockIn", fileId: photoResult.fileId, name, time: now.toISOString() });
-  }
+  // 打刻は、押した瞬間の時刻で端末に作る。送信できなければ端末に保存して、通信できた時に自動送信する
+  const item = {
+    id: `${name}|${now.getTime()}|${type}`, key: punchKey, name, type, filename,
+    time: now.toISOString(), base64: needPhoto ? base64 : null,
+    photoUrl: "", fileId: "", recorded: false, lineDone: !(type === "in" && needPhoto),
+    attempts: 0, lineTries: 0, lastLine: null, createdAt: now.getTime(),
+  };
+  let done = false;
+  if (navigator.onLine !== false) done = await processItem(item, true);
+  if (!done) await queuePut(item);
+  await refreshPending();
 
   state.saving = false;
   const typeInfo = PUNCH_TYPES.find((t) => t.id === type);
   let long = false;
-  if (saved) {
+  if (item.recorded) {
     state.resultMsg = `${name}さん ${typeInfo.label} 完了（${timeLabel(now)}）`;
   } else {
-    state.resultMsg = `⚠ 通信が不安定で打刻の確定を確認できませんでした\n記録は端末に保留しました（${timeLabel(now)}）。自動で再送します。\n再度打刻せず、少し待ってから管理者に確認してください。`;
+    state.resultMsg = `⚠ 通信できないため、${typeInfo.label}の打刻（${timeLabel(now)}）を端末に保存しました。\n通信できたら自動で送信します。\n再度打刻しないでください。`;
     long = true;
   }
-  if (!photoOk) { state.resultMsg += `\n⚠ 写真の保存に失敗（打刻は記録済み）`; long = true; }
-  if (lineResult && !lineResult.sent) {
-    state.resultMsg += `\n⚠ LINE送信失敗: ${lineResult.reason || (lineResult.status + " " + lineResult.body)}`;
+  if (item.recorded && needPhoto && !item.photoUrl) { state.resultMsg += `\n⚠ 写真の保存に失敗（打刻は記録済み）`; long = true; }
+  if (item.recorded && item.lastLine && !item.lastLine.sent) {
+    state.resultMsg += `\n⚠ LINE送信失敗${item.lineDone ? "" : "（自動で再送します）"}: ${item.lastLine.reason || (item.lastLine.status + " " + (item.lastLine.body || ""))}`;
     long = true;
   }
   state.selectedType = null;
   render();
   loadHistory();
   setTimeout(() => { state.resultMsg = null; render(); }, long ? 10000 : 3000);
+}
+
+// 1件の打刻を送る(写真→打刻記録→LINE)。途中まで成功した分は item に残すので、再送しても二重にならない
+async function processItem(item, quick) {
+  const tries = quick ? 1 : 4;
+  // 1) 写真
+  if (item.base64 && !item.photoUrl) {
+    const r = await apiSavePhoto(item.base64, item.filename);
+    if (r && r.url) { item.photoUrl = r.url; item.fileId = r.fileId || ""; }
+    else {
+      item.attempts = (item.attempts || 0) + 1;
+      // 写真だけが何度も失敗する場合は、写真なしで打刻だけ記録する
+      if (quick || item.attempts < 5) return false;
+    }
+  }
+  // 2) 打刻記録(同じ時刻の記録はサーバー側で二重登録されない)
+  if (!item.recorded) {
+    const ok = await savePunchReliably(item.key, { type: item.type, time: item.time, photoUrl: item.photoUrl || "" }, tries);
+    if (!ok) return false;
+    item.recorded = true;
+    item.base64 = null; // 送信済みの写真データは端末から消す
+  }
+  // 3) LINE(出勤の写真)
+  if (!item.lineDone) {
+    if (item.fileId) {
+      const r = await apiAction({ action: "notifyLineClockIn", fileId: item.fileId, name: item.name, time: item.time });
+      item.lastLine = r;
+      item.lineTries = (item.lineTries || 0) + 1;
+      if (r && r.sent) item.lineDone = true;
+      else if (item.lineTries >= 3) item.lineDone = true; // 失敗が続く時は諦める(打刻自体は記録済み)
+    } else item.lineDone = true;
+  }
+  return item.recorded && item.lineDone;
 }
 
 // ---- 打刻の確実な保存 ----
@@ -328,10 +392,10 @@ async function readPunchList(key) {
 }
 function hasRecord(list, rec) { return Array.isArray(list) && list.some((r) => r.type === rec.type && r.time === rec.time); }
 
-async function savePunchReliably(key, record) {
-  for (let i = 0; i < 4; i++) {
+async function savePunchReliably(key, record, maxTries) {
+  for (let i = 0; i < (maxTries || 4); i++) {
     try {
-      const r = await postJson({ action: "appendPunch", key, record });
+      const r = await postJson({ action: "appendPunch", key, record }, maxTries === 1 ? 15000 : 25000);
       if (r && r.ok) return true;
       if (r && r.error && /unknown action/.test(r.error)) {
         // Code.gs が未更新の場合の代替(読み込み成功時のみ追記)
@@ -351,21 +415,74 @@ async function savePunchReliably(key, record) {
   return false;
 }
 
+// ---- 未送信の打刻をためる場所(IndexedDB。写真も入れられる) ----
+let _db = null;
+function idb() {
+  if (_db) return Promise.resolve(_db);
+  return new Promise((resolve, reject) => {
+    try {
+      const rq = indexedDB.open("clockQueue", 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore("q", { keyPath: "id" });
+      rq.onsuccess = () => { _db = rq.result; resolve(_db); };
+      rq.onerror = () => reject(rq.error);
+    } catch (e) { reject(e); }
+  });
+}
+async function queuePut(item) {
+  try {
+    const db = await idb();
+    await new Promise((res, rej) => { const tx = db.transaction("q", "readwrite"); tx.objectStore("q").put(item); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+  } catch (e) {
+    console.error("queuePut failed", e);
+    // IndexedDBが使えない時の最終手段(写真なしで打刻だけ保留)
+    if (!item.recorded) addPending({ key: item.key, record: { type: item.type, time: item.time, photoUrl: item.photoUrl || "" } });
+  }
+}
+async function queueAll() {
+  try {
+    const db = await idb();
+    return await new Promise((res, rej) => { const rq = db.transaction("q").objectStore("q").getAll(); rq.onsuccess = () => res(rq.result || []); rq.onerror = () => rej(rq.error); });
+  } catch (e) { return []; }
+}
+async function queueDel(id) {
+  try {
+    const db = await idb();
+    await new Promise((res, rej) => { const tx = db.transaction("q", "readwrite"); tx.objectStore("q").delete(id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+  } catch (e) {}
+}
+async function refreshPending() {
+  const q = await queueAll();
+  const n = q.length + loadPending().length;
+  if (n !== state.pendingCount) { state.pendingCount = n; render(); }
+}
+
 let flushing = false;
 async function flushPending() {
   if (flushing) return;
-  const list = loadPending();
-  if (!list.length) return;
+  if (navigator.onLine === false) { await refreshPending(); return; }
   flushing = true;
-  const rest = [];
-  for (const item of list) {
-    const ok = await savePunchReliably(item.key, item.record);
-    if (!ok) rest.push(item);
-  }
-  storePending(rest);
-  flushing = false;
+  try {
+    const q = (await queueAll()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    for (const item of q) {
+      let done = false;
+      try { done = await processItem(item, false); } catch (e) { console.error("processItem failed", e); }
+      if (done) await queueDel(item.id); else await queuePut(item);
+    }
+    // 古い形式の保留分
+    const list = loadPending();
+    if (list.length) {
+      const rest = [];
+      for (const item of list) { if (!(await savePunchReliably(item.key, item.record))) rest.push(item); }
+      storePending(rest);
+    }
+  } finally { flushing = false; }
+  await refreshPending();
+  if (!state.saving && !state.selectedType) loadHistory();
 }
 setInterval(flushPending, 30000);
+window.addEventListener("online", () => { state.offline = false; render(); flushPending(); });
+window.addEventListener("offline", () => { state.offline = true; render(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) flushPending(); });
 
 async function loadHistory() {
   const name = state.selectedName;
@@ -377,6 +494,10 @@ async function loadHistory() {
   if (state.selectedName !== name) return;
   const all = [];
   results.forEach((list) => { if (Array.isArray(list)) list.forEach((r) => all.push(r)); });
+  // 未送信の打刻も表示する(二重に打刻しないため)
+  try {
+    (await queueAll()).filter((it) => it.name === name && !it.recorded).forEach((it) => all.push({ type: it.type, time: it.time, pending: true }));
+  } catch (e) {}
   all.sort((a, b) => new Date(b.time) - new Date(a.time));
   state.history = all.slice(0, 3);
   state.historyLoading = false;
@@ -490,8 +611,12 @@ function render() {
     `;
   }
 
+  const banner = (state.offline || state.pendingCount > 0)
+    ? `<div style="background:var(--orange-bg);color:var(--orange);text-align:center;font-size:14px;font-weight:700;padding:10px">${state.offline ? "📶 オフライン（打刻は端末に保存されます）" : ""}${state.offline && state.pendingCount > 0 ? "　" : ""}${state.pendingCount > 0 ? `未送信の打刻 ${state.pendingCount}件（通信できたら自動で送信）` : ""}</div>`
+    : "";
   root.innerHTML = `
     <header><h1 class="disp">🕐 打刻</h1></header>
+    ${banner}
     <div class="wrap">${body}</div>
   `;
 
@@ -509,7 +634,7 @@ function renderHistory() {
   else inner = state.history.map((r) => {
     const d = new Date(r.time);
     const label = r.type === "in" ? "🟢 出勤" : "🔴 退勤";
-    return `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(128,128,128,.2)"><span>${label}</span><span>${d.getMonth() + 1}/${d.getDate()} ${timeLabel(d)}</span></div>`;
+    return `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(128,128,128,.2)"><span>${label}${r.pending ? " <small style=\"color:var(--orange)\">(未送信)</small>" : ""}</span><span>${d.getMonth() + 1}/${d.getDate()} ${timeLabel(d)}</span></div>`;
   }).join("");
   return `<div class="card"><div style="font-size:13px;font-weight:700;margin-bottom:6px">${esc(state.selectedName)}さんの直近の打刻（3回分）</div>${inner}</div>`;
 }
@@ -530,6 +655,9 @@ window.state = state;
 window.render = render;
 
 (async function boot() {
+  try { if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {}); } catch (e) {}
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  refreshPending();
   render();
   const storedPw = await apiGet("adminPassword");
   state.adminPasswordValue = storedPw != null ? storedPw : null;
