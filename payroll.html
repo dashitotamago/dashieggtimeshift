@@ -39,6 +39,23 @@ const CONFIG = {
 
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 function fmtYen(n) { return "¥" + Math.round(n).toLocaleString("ja-JP"); }
+// ---- 賞与の分割支給(按分) ----
+// plan: { id, name, total, startMonth:"YYYY-MM", months }。開始月から months か月間、金額を均等に按分(端数は最終月で調整)
+function monthIndexOf(mKey, startMonth) {
+  const [y1, m1] = String(mKey).split("-").map(Number), [y0, m0] = String(startMonth).split("-").map(Number);
+  return (y1 - y0) * 12 + (m1 - m0);
+}
+function bonusShare(plan, mKey) {
+  const n = Math.max(1, Math.floor(Number(plan.months) || 1)), total = Math.round(Number(plan.total) || 0);
+  const idx = monthIndexOf(mKey, plan.startMonth);
+  if (idx < 0 || idx >= n) return 0;
+  const base = Math.floor(total / n);
+  return idx === n - 1 ? total - base * (n - 1) : base;
+}
+function planMonthLabel(startMonth, offset) {
+  const [y, m] = startMonth.split("-").map(Number); const d = new Date(y, m - 1 + offset, 1);
+  return `${d.getFullYear()}年${d.getMonth() + 1}月`;
+}
 function monthKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
 function dateKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
 
@@ -109,6 +126,7 @@ const state = {
   loading: true,
   wageOverrides: {},
   bonuses: {},
+  bonusPlans: [],
   insRate: 0.5, // 雇用保険料率(労働者負担, %)
   staffDirectory: [],
   rows: [],
@@ -172,12 +190,13 @@ function monthTooOld(d) {
 async function loadPayroll() {
   state.loading = true; render();
   const mKey = monthKey(state.cursor);
-  const pb = await apiBatch(["staffList", `payrollWageOverride:${mKey}`, `payrollBonus:${mKey}`, "employmentInsuranceRate"], [`punch:${mKey}`]);
+  const pb = await apiBatch(["staffList", `payrollWageOverride:${mKey}`, `payrollBonus:${mKey}`, "employmentInsuranceRate", "bonusPlans"], [`punch:${mKey}`]);
   const list = pb.values["staffList"] || null, punchValues = pb.lists[`punch:${mKey}`] || {};
   const overrides = pb.values[`payrollWageOverride:${mKey}`] || null, bonuses = pb.values[`payrollBonus:${mKey}`] || null;
   state.staffDirectory = normalizeStaffDirectory(list);
   state.wageOverrides = overrides || {};
   state.bonuses = bonuses || {};
+  state.bonusPlans = Array.isArray(pb.values["bonusPlans"]) ? pb.values["bonusPlans"] : [];
   { const r = Number(pb.values["employmentInsuranceRate"]); state.insRate = isFinite(r) && pb.values["employmentInsuranceRate"] != null ? r : 0.5; }
 
   // key format: punch:YYYY-MM-DD:name
@@ -251,7 +270,8 @@ async function loadPayroll() {
     const openCloseCount = openCloseBonusHoursByName[s.name] || 0; // 最初/最後になった回数(同日に両方なら2)
     const openCloseBonusPay = openCloseCount * (2 / 60) * wage;
     const wageCost = hours * wage + openCloseBonusPay;
-    const bonus = Number(state.bonuses[s.name]) || 0;
+    const planBonus = state.bonusPlans.filter((pl) => pl.name === s.name).reduce((a, pl) => a + bonusShare(pl, mKey), 0);
+    const bonus = (Number(state.bonuses[s.name]) || 0) + planBonus;
     const insurance = !!s.insurance;
     const insFee = insurance ? Math.round((wageCost + bonus) * (Number(state.insRate) || 0) / 100) : 0;
     rows.push({ name: s.name, days, hours, wageCost, bonus, openCloseCount, insurance, insFee, total: wageCost + bonus - insFee });
@@ -350,6 +370,25 @@ async function saveInsRate(v) {
   await apiSet("employmentInsuranceRate", n);
   state.insRate = n;
   state.saving = false;
+  loadPayroll();
+}
+async function addBonusPlan() {
+  const g = (id) => document.getElementById(id);
+  const name = g("planName").value, total = Math.round(Number(g("planTotal").value) || 0);
+  const startMonth = g("planStart").value, months = Math.floor(Number(g("planMonths").value) || 0);
+  if (!name || total <= 0 || !/^\d{4}-\d{2}$/.test(startMonth) || months < 1) { toastMsg("スタッフ・金額・開始月・期間を入力してください"); return; }
+  const next = [...state.bonusPlans, { id: "bp_" + Date.now(), name, total, startMonth, months }];
+  state.saving = true; render();
+  await apiSet("bonusPlans", next);
+  state.bonusPlans = next; state.saving = false;
+  loadPayroll();
+}
+async function removeBonusPlan(id) {
+  if (!confirm("この分割支給を削除します。今後の月からも按分されなくなります。よろしいですか？")) return;
+  const next = state.bonusPlans.filter((pl) => pl.id !== id);
+  state.saving = true; render();
+  await apiSet("bonusPlans", next);
+  state.bonusPlans = next; state.saving = false;
   loadPayroll();
 }
 async function saveBonusForMonth(name, newBonusValue) {
@@ -547,8 +586,38 @@ function render() {
       </div>
 
       <div class="card">
+        <div style="font-size:14px;font-weight:700;margin-bottom:4px">📆 賞与の分割支給（按分）</div>
+        <p class="note" style="margin-top:0">金額と期間を決めると、開始月から指定した月数で均等に按分して、毎月の振込額に自動で加算されます（端数は最終月で調整）。スタッフ本人のシフト提出画面にも表示されます。</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+          <select id="planName" style="flex:1;min-width:120px;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:14px;background:#fff">
+            <option value="">スタッフを選択</option>${state.staffDirectory.map((s) => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join("")}
+          </select>
+          <input type="number" id="planTotal" placeholder="金額(円)" min="0" style="width:120px;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:14px" />
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+          <span style="font-size:12px;color:var(--muted)">開始月</span>
+          <input type="month" id="planStart" value="${monthKey(state.cursor)}" style="border:1px solid var(--border);border-radius:6px;padding:8px;font-size:14px" />
+          <span style="font-size:12px;color:var(--muted)">期間</span>
+          <input type="number" id="planMonths" value="6" min="1" max="60" style="width:70px;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:14px" />
+          <span style="font-size:12px;color:var(--muted)">か月</span>
+          <button class="submit-btn" style="width:auto;margin-top:0;padding:8px 14px" onclick="addBonusPlan()">登録</button>
+        </div>
+        ${state.bonusPlans.length ? state.bonusPlans.map((pl) => {
+          const n = Math.max(1, Math.floor(Number(pl.months) || 1));
+          const idx = monthIndexOf(monthKey(state.cursor), pl.startMonth);
+          const base = Math.floor(Math.round(pl.total) / n), last = Math.round(pl.total) - base * (n - 1);
+          const status = idx < 0 ? "開始前" : idx >= n ? "支給完了" : `この月 ${fmtYen(bonusShare(pl, monthKey(state.cursor)))}（${idx + 1}/${n}回目）`;
+          return `<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:8px;font-size:13px">
+            <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(pl.name)}</b><span>${fmtYen(pl.total)}</span></div>
+            <div style="color:var(--muted)">${planMonthLabel(pl.startMonth, 0)}〜${planMonthLabel(pl.startMonth, n - 1)}（${n}か月）／月 ${fmtYen(base)}${last !== base ? `（最終月 ${fmtYen(last)}）` : ""}</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:2px"><span style="font-weight:700;color:var(--orange)">${status}</span><button class="submit-btn" style="width:auto;margin-top:0;padding:4px 10px;background:var(--rose)" onclick="removeBonusPlan('${esc(pl.id)}')">削除</button></div>
+          </div>`;
+        }).join("") : `<p class="note">登録された分割支給はありません。</p>`}
+      </div>
+
+      <div class="card">
         <div style="font-size:14px;font-weight:700;margin-bottom:4px">🎁 ボーナス（${state.cursor.getFullYear()}年${state.cursor.getMonth() + 1}月分）</div>
-        <p class="note" style="margin-top:0">ここで入力した金額が、この月の振込額にそのまま加算されます。0円または空欄で保存すると解除されます。</p>
+        <p class="note" style="margin-top:0">ここで入力した金額（この月だけの追加ボーナス）が、この月の振込額にそのまま加算されます。上の分割支給の分は、別に自動で加算されます。0円または空欄で保存すると解除されます。</p>
         ${state.staffDirectory.map((s) => {
           const bonusVal = state.bonuses[s.name] || "";
           return `
@@ -590,6 +659,8 @@ window.changeRangeEnd = changeRangeEnd;
 window.copyDailyText = copyDailyText;
 window.saveWageForMonth = saveWageForMonth;
 window.saveBonusForMonth = saveBonusForMonth;
+window.addBonusPlan = addBonusPlan;
+window.removeBonusPlan = removeBonusPlan;
 window.saveInsRate = saveInsRate;
 
 (async function boot() {
