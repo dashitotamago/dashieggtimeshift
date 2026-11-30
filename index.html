@@ -128,6 +128,23 @@ const DEFAULT_HOLIDAY_END_SLOTS = [
   { id: "h2", label: "11:30〜16:30", start: "11:30", end: "16:30" },
 ];
 
+// ---- 賞与の分割支給(按分) ----
+// plan: { id, name, total, startMonth:"YYYY-MM", months }。開始月から months か月間、金額を均等に按分(端数は最終月で調整)
+function monthIndexOf(mKey, startMonth) {
+  const [y1, m1] = String(mKey).split("-").map(Number), [y0, m0] = String(startMonth).split("-").map(Number);
+  return (y1 - y0) * 12 + (m1 - m0);
+}
+function bonusShare(plan, mKey) {
+  const n = Math.max(1, Math.floor(Number(plan.months) || 1)), total = Math.round(Number(plan.total) || 0);
+  const idx = monthIndexOf(mKey, plan.startMonth);
+  if (idx < 0 || idx >= n) return 0;
+  const base = Math.floor(total / n);
+  return idx === n - 1 ? total - base * (n - 1) : base;
+}
+function planMonthLabel(startMonth, offset) {
+  const [y, m] = startMonth.split("-").map(Number); const d = new Date(y, m - 1 + offset, 1);
+  return `${d.getFullYear()}年${d.getMonth() + 1}月`;
+}
 function monthKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
 function dateKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
 function daysInMonth(year, month) {
@@ -652,7 +669,7 @@ async function loadMyRecord() {
     const now = new Date(realNow.getFullYear(), realNow.getMonth() - (state.myRecordOffset || 0), 1);
     const mKey = monthKey(now);
     const mb = await apiBatch(
-      [`config:${mKey}`, `slotsConfig`, `confirmed:${mKey}`, `payrollBonus:${mKey}`],
+      [`config:${mKey}`, `slotsConfig`, `confirmed:${mKey}`, `payrollBonus:${mKey}`, "bonusPlans"],
       [`slotsConfig:`, `teijiReport:${mKey}-`, `punch:${mKey}`]
     );
     const cfg = mb.values[`config:${mKey}`] || null, slotsCfg = mb.values["slotsConfig"] || null;
@@ -660,7 +677,9 @@ async function loadMyRecord() {
     const monthlyMap = mb.lists["slotsConfig:"] || {};
     let budgetStats = { byStaff: {}, achieved: 0, total: 0 };
     try { budgetStats = computeBudgetStats(mb.lists[`teijiReport:${mKey}-`] || {}, mb.lists[`punch:${mKey}`] || {}); } catch (e) {}
-    const myBonus = (bonuses && Number(bonuses[state.staffName])) || 0;
+    const myPlans = (Array.isArray(mb.values["bonusPlans"]) ? mb.values["bonusPlans"] : []).filter((pl) => pl.name === state.staffName);
+    const planShare = myPlans.reduce((a, pl) => a + bonusShare(pl, mKey), 0);
+    const myBonus = ((bonuses && Number(bonuses[state.staffName])) || 0) + planShare;
     const holidays = (cfg && cfg.holidays) || [];
     const dateOverridesM = (cfg && cfg.dateOverrides) || {};
     const snap = await resolveSlotsFor(mKey, cfg, monthlyMap);
@@ -757,6 +776,7 @@ async function loadMyRecord() {
       rows, hoursTotal, wageTotal: hoursTotal * myWage, lateCount,
       confirmedTotal, confirmedFirstHalf, confirmedSecondHalf,
       bonus: myBonus,
+      plans: myPlans.map((pl) => ({ total: Math.round(pl.total), startMonth: pl.startMonth, months: Math.max(1, Math.floor(Number(pl.months) || 1)), thisMonth: bonusShare(pl, mKey), idx: monthIndexOf(mKey, pl.startMonth) })),
       monthLabel: `${now.getFullYear()}年${now.getMonth() + 1}月`,
       offset: state.myRecordOffset || 0,
       budget: { storeAchieved: budgetStats.achieved, storeTotal: budgetStats.total, mine: budgetStats.byStaff[state.staffName] || { achieved: 0, worked: 0 } },
@@ -1499,6 +1519,15 @@ function renderMyRecordTab() {
         <div><div style="font-size:11px;color:var(--muted)">自分が入った日の予算達成</div><div style="font-size:20px;font-weight:700">${rec.budget.mine.achieved}回<span style="font-size:12px;font-weight:400;color:var(--muted)"> / ${rec.budget.mine.worked}日</span></div></div>
         ${rec.bonus > 0 ? `<div><div style="font-size:11px;color:var(--muted)">${rec.offset === 0 ? "今月" : "この月"}のボーナス</div><div style="font-size:20px;font-weight:700;color:var(--orange)">${fmtYen(rec.bonus)}</div></div>` : ""}
       </div>
+      ${(rec.plans || []).map((pl) => {
+        const base = Math.floor(pl.total / pl.months), last = pl.total - base * (pl.months - 1);
+        const st = pl.idx < 0 ? "開始前" : pl.idx >= pl.months ? "支給完了" : `この月 ${fmtYen(pl.thisMonth)}（${pl.idx + 1}/${pl.months}回目）`;
+        return `<div style="margin-top:10px;padding:10px;border-radius:8px;background:#fff6e8;border:1px solid #f0d3a0;font-size:13px">
+          <div style="font-weight:700">🎁 賞与の分割支給　合計 ${fmtYen(pl.total)}</div>
+          <div style="color:var(--muted);margin-top:2px">${planMonthLabel(pl.startMonth, 0)}〜${planMonthLabel(pl.startMonth, pl.months - 1)}（${pl.months}か月）／毎月 ${fmtYen(base)}${last !== base ? `（最終月 ${fmtYen(last)}）` : ""}</div>
+          <div style="font-weight:700;color:var(--orange);margin-top:2px">${st}</div>
+        </div>`;
+      }).join("")}
       <p style="font-size:11px;color:var(--muted2);margin-top:8px">給与見込みは、今月これまでの打刻から計算した時給ベースの概算です。実際の支給額とは異なる場合があります。</p>
     </div>
     ${budgetMonthly}
