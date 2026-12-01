@@ -1,6 +1,6 @@
-// 打刻アプリ: ページ本体を端末に保存して、Wi-Fiが無くても開けるようにする
-// (GitHub Pagesは同じドメインを複数のアプリで共有するため、キャッシュ名は打刻アプリ専用にしてある)
-const PREFIX = "clock-offline-";
+// レジアプリ: ページ本体を端末に保存して、Wi-Fiが無くても開けるようにする
+// (GitHub Pagesは同じドメインを複数のアプリで共有するため、キャッシュ名はレジアプリ専用にしてある)
+const PREFIX = "register-offline-";
 const CACHE = PREFIX + "v1";
 self.addEventListener("install", (e) => {
   self.skipWaiting();
