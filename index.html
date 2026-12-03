@@ -658,6 +658,19 @@ function computeBudgetStats(values, punchValues) {
   return { byStaff, achieved, total };
 }
 
+// ---- 臨時休業日（予約サイトの「明日を臨時休業にする」で登録した日）は、遅刻を数えない ----
+const YOYAKU_URL = "https://script.google.com/macros/s/AKfycbzkxyY8RxTDBH5wbsJjC6eJI_NFVODsOh_0PVxSj5Jy8GYCpmD8Rj2CP6FzATiQJmtMTA/exec";
+let _closedSet = null, _closedAt = 0;
+async function getClosedDates() {
+  if (_closedSet && Date.now() - _closedAt < 300000) return _closedSet;
+  try {
+    const r = await fetch(YOYAKU_URL + "?action=config");
+    const j = await r.json();
+    _closedSet = new Set(Array.isArray(j.closedDates) ? j.closedDates : []); _closedAt = Date.now();
+  } catch (e) { _closedSet = _closedSet || new Set(); }
+  return _closedSet;
+}
+
 async function loadMyRecord() {
   if (!state.staffName) return;
   state.myRecordLoading = true;
@@ -702,6 +715,7 @@ async function loadMyRecord() {
       return isNonWorkingM(next, nextDKey) ? holidaySlotsM : holidayEndSlotsM;
     }
 
+    const closedDays = await getClosedDates();
     const dates = daysInMonth(now.getFullYear(), now.getMonth());
     const rows = [];
     let hoursTotal = 0, lateCount = 0;
@@ -752,7 +766,7 @@ async function loadMyRecord() {
       if (scheduledStartMin !== null && inTime) {
         const actualMin = inTime.getHours() * 60 + inTime.getMinutes();
         lateMinutes = actualMin - scheduledStartMin;
-        isLate = lateMinutes > CONFIG.LATE_GRACE_MINUTES;
+        isLate = lateMinutes > CONFIG.LATE_GRACE_MINUTES && !closedDays.has(dKey);
       }
       if (isLate) lateCount++;
 
