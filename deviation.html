@@ -469,6 +469,19 @@ async function resetLateCounts() {
   loadLateSummary();
 }
 
+// ---- 臨時休業日（予約サイトの「明日を臨時休業にする」で登録した日）は、遅刻を数えない ----
+const YOYAKU_URL = "https://script.google.com/macros/s/AKfycbzkxyY8RxTDBH5wbsJjC6eJI_NFVODsOh_0PVxSj5Jy8GYCpmD8Rj2CP6FzATiQJmtMTA/exec";
+let _closedSet = null, _closedAt = 0;
+async function getClosedDates() {
+  if (_closedSet && Date.now() - _closedAt < 300000) return _closedSet;
+  try {
+    const r = await fetch(YOYAKU_URL + "?action=config");
+    const j = await r.json();
+    _closedSet = new Set(Array.isArray(j.closedDates) ? j.closedDates : []); _closedAt = Date.now();
+  } catch (e) { _closedSet = _closedSet || new Set(); }
+  return _closedSet;
+}
+
 async function loadLateSummary() {
   if (!_mb) return;
   state.lateSummaryLoading = true; render();
@@ -517,6 +530,7 @@ async function loadLateSummary() {
     return slots.some((s) => dayConf[s.id] === p.name);
   });
 
+  const closedDays = await getClosedDates();
   const lateEvents = [];
   const attendanceEvents = [];
   for (const p of candidates) {
@@ -536,7 +550,7 @@ async function loadLateSummary() {
     if (!inTime) continue;
     attendanceEvents.push({ name: p.name, dateStr: p.dStr });
     const actualMin = inTime.getHours() * 60 + inTime.getMinutes();
-    if (actualMin - scheduledStartMin > CONFIG.LATE_GRACE_MINUTES) lateEvents.push({ name: p.name, dateStr: p.dStr });
+    if (actualMin - scheduledStartMin > CONFIG.LATE_GRACE_MINUTES && !closedDays.has(p.dStr)) lateEvents.push({ name: p.name, dateStr: p.dStr });
   }
 
   const monthStart = new Date(state.cursor.getFullYear(), state.cursor.getMonth(), 1);
