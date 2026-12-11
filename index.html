@@ -303,6 +303,8 @@ const state = {
   myRecordLoading: false,
   myRecordOffset: 0, // 0=今月, 1=先月, 2=2か月前, 3=3か月前
   myRecordError: false,
+  dayOv: {}, // 日ごとの予算の変更 { 'YYYY-MM-DD': 金額 }
+  bdOpen: false,
 };
 
 // ---- 日本の祝日を自動計算 ----
@@ -491,8 +493,23 @@ function monthBudgetDays() {
     sum += w * h;
   }
   const base = mb > 0 && sum > 0 ? mb / sum : 0;
-  for (const r of rows) { r.rate = base * r.w; r.budget = Math.round(r.rate * r.h); }
+  for (const r of rows) {
+    r.rate = base * r.w; r.budget = Math.round(r.rate * r.h);
+    // 日ごとに変更した予算: その日の日予算だけを置き換える(他の日の予算・単価は変えない)
+    const ov = (state.dayOv || {})[r.k];
+    if (ov !== undefined && ov !== null && ov !== "" && Number.isFinite(Number(ov))) { r.custom = true; r.auto = r.budget; r.budget = Math.round(Number(ov)); }
+  }
   return { rows, sum, mb, base };
+}
+async function setDayBudget(dKey, value) {
+  const v = String(value == null ? "" : value).trim();
+  const next = { ...(state.dayOv || {}) };
+  if (v === "" || !Number.isFinite(Number(v)) || Number(v) < 0) delete next[dKey]; else next[dKey] = Math.round(Number(v));
+  state.dayOv = next;
+  state.saving = true; render();
+  await apiSet(`dayBudgetOverride:${monthKey(state.cursor)}`, next);
+  state.saving = false;
+  flash(next[dKey] !== undefined ? "この日の予算を変更しました（他の日は変わりません）" : "この日の予算を元（自動計算）に戻しました");
 }
 async function saveMonthBudget() {
   const el = document.getElementById("monthBudgetInput");
@@ -558,6 +575,7 @@ async function applyMonthBatch(b, mKey) {
   const monthlySlots = l["slotsConfig:"] || {};
   const cfg = v["config:" + mKey] || null;
   state.monthBudget = Number(v["monthBudget:" + mKey]) || 0;
+  state.dayOv = v["dayBudgetOverride:" + mKey] || {};
   state.staffDirectory = normalizeStaffDirectory(v["staffList"] || null);
   if (v["adminPassword"] != null) state.adminPasswordValue = v["adminPassword"];
   const subValues = l[`submission:${mKey}:`] || {};
@@ -603,7 +621,7 @@ async function loadMonthData() {
     try { await applyMonthBatch(cached, mKey); state.loading = false; render(); } catch (e) { state.loading = true; render(); }
   } else { state.loading = true; render(); }
   const b = await apiBatch(
-    [`config:${mKey}`, `slotsConfig`, `confirmed:${mKey}`, `staffList`, `monthBudget:${mKey}`, `adminPassword`],
+    [`config:${mKey}`, `slotsConfig`, `confirmed:${mKey}`, `staffList`, `monthBudget:${mKey}`, `dayBudgetOverride:${mKey}`, `adminPassword`],
     [`submission:${mKey}:`, `slotsConfig:`, `teijiReport:${mKey}-`, `punch:${mKey}`]
   );
   if (seq !== _monthLoadSeq) return; // 月が切り替わった・再読込済み
@@ -1328,8 +1346,9 @@ function renderAdminTab() {
       <button class="save-btn" style="white-space:nowrap" data-action="saveMonthBudget">保存</button>
     </div>
     <p style="font-size:12px;color:var(--muted2);margin:6px 0 0">日予算 ＝ 労働時間 × 1時間あたりの予算（予算単価）です。予算単価は、月予算が月の労働時間の合計にちょうど配分されるように自動で決まります。1日の労働人数が、1人なら1倍・2人なら1.5倍・3人以上なら1.3倍です。シフト終了後に延長した時間（定時報告で労働時間を増やした分）は、その日の単価の0.8倍で計算します（確定前の日は枠の想定人数・時間で計算）。定時報告の予算・予算達成の判定にも使われます。</p>
-    ${mbd.mb > 0 ? `<details style="margin-top:8px"><summary style="cursor:pointer;font-size:13px">日ごとの予算を見る（1人の日の単価 ${fmtYen(mbd.base)}/h）</summary>
-      <table style="margin-top:6px"><thead><tr><th>日付</th><th>人数</th><th style="text-align:right">労働時間</th><th style="text-align:right">単価</th><th style="text-align:right">日予算</th></tr></thead><tbody>${mbd.rows.map((r) => `<tr><td>${r.d.getMonth() + 1}/${r.d.getDate()}</td><td>${r.people >= 3 ? "3人以上(1.3)" : r.people === 2 ? "2人(1.5)" : r.people === 1 ? "1人(1)" : "-"}</td><td style="text-align:right">${r.h}h</td><td style="text-align:right">${r.w ? fmtYen(r.rate) : "-"}</td><td style="text-align:right">${fmtYen(r.budget)}</td></tr>`).join("")}</tbody></table></details>` : ""}
+    ${mbd.mb > 0 ? `<details ${state.bdOpen ? "open" : ""} ontoggle="state.bdOpen=this.open" style="margin-top:8px"><summary style="cursor:pointer;font-size:13px">日ごとの予算を見る・変更する（1人の日の単価 ${fmtYen(mbd.base)}/h）</summary>
+      <p style="font-size:12px;color:var(--muted2);margin:6px 0 0">「日予算」の欄に金額を入れると、その日だけ予算を変更できます。他の日の予算は調整されません。空欄にすると自動計算に戻ります。</p>
+      <table style="margin-top:6px"><thead><tr><th>日付</th><th>人数</th><th style="text-align:right">労働時間</th><th style="text-align:right">単価</th><th style="text-align:right">日予算（変更可）</th></tr></thead><tbody>${mbd.rows.map((r) => `<tr><td>${r.d.getMonth() + 1}/${r.d.getDate()}</td><td>${r.people >= 3 ? "3人以上(1.3)" : r.people === 2 ? "2人(1.5)" : r.people === 1 ? "1人(1)" : "-"}</td><td style="text-align:right">${r.h}h</td><td style="text-align:right">${r.w ? fmtYen(r.rate) : "-"}</td><td style="text-align:right;white-space:nowrap"><input type="number" min="0" step="1000" inputmode="numeric" style="width:96px;text-align:right${r.custom ? ";background:#FFF3E0;border-color:#F0B36B" : ""}" value="${r.custom ? r.budget : ""}" placeholder="${r.budget}" data-action="dayBudget" data-date="${r.k}" />${r.custom ? `<div style="font-size:10px;color:var(--orange)">変更中（自動 ${fmtYen(r.auto)}）</div>` : ""}</td></tr>`).join("")}</tbody></table></details>` : ""}
   </div>`;
 
   html += `<div class="card" style="margin-top:12px">
@@ -1577,7 +1596,7 @@ function renderReportTab() {
     if (!assignedAny) cell = `<span style="color:var(--rose)">未確定</span>`;
     else cell = slots.filter((s) => conf[s.id]).map((s) => `<div>${esc(s.label)}（${s.start}〜${s.end}）：${esc(conf[s.id])}</div>`).join("");
     const br = bRow[dKey];
-    const bcell = br && br.budget > 0 ? `<div>${fmtYen(br.budget)}</div><div style="font-size:10px;color:var(--muted)">${br.h}h×${fmtYen(br.rate)}</div>` : "";
+    const bcell = br && br.budget > 0 ? `<div>${fmtYen(br.budget)}</div><div style="font-size:10px;color:var(--muted)">${br.custom ? "予算変更あり" : `${br.h}h×${fmtYen(br.rate)}`}</div>` : "";
     const fin = finals[dKey];
     const fcell = fin ? `<div style="font-weight:700;color:${fin.achieved ? "var(--green, #2F6F4E)" : "var(--rose)"}">${fin.achieved ? "✅ 達成" : "❌ 未達"}</div><div style="font-size:10px;color:var(--muted)">売上 ${fmtYen(fin.sales)}</div><div style="font-size:10px;color:var(--muted)">${fin.byPunch ? `打刻 ${Math.round(fin.punchHours * 10) / 10}h` : "打刻なし(報告の時間)"}</div>` : "";
     rows += `<tr><td>${dateLabelHtml(d, weekend)}</td><td>${cell}</td><td style="text-align:right">${bcell}</td><td style="text-align:center">${fcell}</td>${showCost ? `<td>${cost > 0 ? fmtYen(cost) : ""}</td>` : ""}</tr>`;
@@ -1800,6 +1819,7 @@ document.addEventListener("change", (e) => {
   else if (action === "staffName") updateStaffField(Number(el.dataset.index), "name", el.value);
   else if (action === "staffWage") updateStaffField(Number(el.dataset.index), "wage", el.value);
   else if (action === "staffPassword") updateStaffField(Number(el.dataset.index), "password", el.value);
+  else if (action === "dayBudget") setDayBudget(el.dataset.date, el.value);
 });
 window.addEventListener("hashchange", () => {
   state.route = readRoute();
