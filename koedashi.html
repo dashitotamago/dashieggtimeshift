@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>声出し記録</title>
+<style>
+:root { --ink:#1f2328; --muted:#6b7280; --line:#e5e7eb; --bg:#f6f7f9; --card:#fff; --g:#1d6f42; --o:#d9730d; --red:#c0392b; --blue:#2563eb; }
+* { box-sizing: border-box; }
+body { margin:0; font-family:-apple-system,"Hiragino Sans","Yu Gothic",sans-serif; color:var(--ink); background:var(--bg); -webkit-text-size-adjust:100%; }
+header { background:#fff; border-bottom:1px solid var(--line); padding:12px 16px; position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:10px; }
+header h1 { font-size:17px; margin:0; flex:1; }
+.tabs { display:flex; background:#fff; border-bottom:1px solid var(--line); position:sticky; top:49px; z-index:4; }
+.tabs button { flex:1; border:none; background:none; padding:12px 4px; font-size:14px; font-weight:600; color:var(--muted); border-bottom:3px solid transparent; }
+.tabs button.on { color:var(--g); border-bottom-color:var(--g); }
+main { max-width:760px; margin:0 auto; padding:14px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+.h { font-size:14px; font-weight:700; margin:0 0 8px; }
+.note { font-size:12px; color:var(--muted); line-height:1.6; margin:6px 0 0; }
+button.btn { border:none; border-radius:999px; padding:12px 18px; font-size:15px; font-weight:700; background:var(--g); color:#fff; }
+button.btn.gray { background:#e5e7eb; color:#333; } button.btn.red { background:var(--red); } button.btn.sm { padding:7px 12px; font-size:13px; }
+button.btn:disabled { opacity:.5; }
+.big { font-size:44px; font-weight:800; line-height:1; } .big small { font-size:16px; font-weight:600; color:var(--muted); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.meter { position:relative; height:26px; background:#eef0f3; border-radius:6px; overflow:hidden; margin-top:10px; }
+.meter .bar { position:absolute; left:0; top:0; bottom:0; width:0; background:#9ca3af; transition:width .06s linear; }
+.meter .bar.hot { background:var(--g); }
+.meter .thr { position:absolute; top:0; bottom:0; width:2px; background:var(--red); }
+.meter .lbl { position:absolute; right:8px; top:4px; font-size:13px; font-weight:700; }
+table { width:100%; border-collapse:collapse; font-size:13px; } th,td { padding:7px 6px; border-bottom:1px solid var(--line); text-align:left; } th { color:var(--muted); font-weight:600; font-size:12px; } td.n,th.n { text-align:right; }
+tr.off td { color:#aaa; text-decoration:line-through; }
+.tag { font-size:11px; font-weight:700; padding:2px 7px; border-radius:10px; background:#e6f4ea; color:var(--g); } .tag.long { background:#eee; color:#666; } .tag.man { background:#e8f0fe; color:var(--blue); }
+.hours { display:flex; align-items:flex-end; gap:3px; height:90px; margin-top:6px; } .hours div { flex:1; background:var(--g); border-radius:3px 3px 0 0; min-height:1px; position:relative; }
+.hl { display:flex; gap:3px; font-size:10px; color:var(--muted); } .hl span { flex:1; text-align:center; }
+label.f { display:block; font-size:12px; color:var(--muted); margin:10px 0 3px; } input[type=number],input[type=date],input[type=month],input[type=time],input[type=text] { width:100%; padding:10px; font-size:16px; border:1px solid #cfd4da; border-radius:8px; background:#fff; }
+.err { color:var(--red); font-size:13px; margin-top:8px; } .ok { color:var(--g); font-size:13px; margin-top:8px; }
+.bars { display:grid; grid-template-columns:62px 1fr 38px; gap:4px 8px; align-items:center; font-size:12px; } .bars .b { height:14px; background:var(--g); border-radius:3px; min-width:1px; }
+</style>
+</head>
+<body>
+<header><h1>🎤 声出し記録</h1><span id="devchip" style="font-size:12px;color:var(--muted)"></span></header>
+<div class="tabs" id="tabs"></div>
+<main id="main"></main>
+<script src="callout.js"></script>
+<script>
+const C = window.Callout;
+const TABS = [["measure", "計測"], ["log", "記録"], ["days", "日別"], ["set", "設定"]];
+let tab = "measure", logDate = C.dateOf(), logRows = [], monthSel = C.dateOf().slice(0, 7), monthData = null, msg = "", err = "", calibMsg = "", calibBusy = false, loading = false;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const WD = ["日", "月", "火", "水", "木", "金", "土"];
+
+function renderTabs() { $("tabs").innerHTML = TABS.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" onclick="go('${k}')">${l}</button>`).join(""); }
+function go(t) { tab = t; msg = err = ""; renderTabs(); render(); if (t === "log") loadLog(); if (t === "days") loadMonth(); }
+
+function meterHtml() {
+  const lo = 30, hi = 100, c = C.cfg, pct = (v) => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+  return `<div class="meter"><div class="bar" id="mbar"></div><div class="thr" style="left:${pct(c.thr)}%"></div><div class="lbl" id="mlbl">--</div></div>
+    <div class="note">赤い線が「呼び込み」とみなす大きさ（${c.thr}dB）です。</div>`;
+}
+function tag(e) { return e.manual ? `<span class="tag man">手動</span>` : e.type === "call" ? `<span class="tag">呼び込み</span>` : `<span class="tag long">その他(5秒以上)</span>`; }
+
+function render() {
+  const m = $("main"), c = C.cfg;
+  if (tab === "measure") {
+    const st = C.todayStats();
+    m.innerHTML = `
+      <div class="card">
+        <div class="row"><div style="flex:1"><div class="note" style="margin:0">今日の呼び込み</div><div class="big" id="cnt">${st.call}<small> 回</small></div>
+          <div class="note" id="oth">その他（5秒以上）${st.other}回 ／ 未送信 ${C.pendingCount}件</div></div>
+          <button class="btn ${C.running ? "red" : ""}" id="startBtn" onclick="toggle()">${C.running ? "■ 計測を止める" : "🎤 計測を始める"}</button></div>
+        ${meterHtml()}
+        ${err ? `<div class="err">${esc(err)}</div>` : ""}
+        <p class="note">この画面（またはレジ画面）を開いたままにしてください。画面を消したり、別のアプリに切り替えると計測が止まります。音声は録音せず、大きさだけを見ています。</p>
+      </div>
+      <div class="card"><p class="h">今日の記録（この端末・新しい順）</p>
+        <table><thead><tr><th>時刻</th><th class="n">長さ</th><th class="n">最大dB</th><th>種別</th></tr></thead><tbody id="recent">${recentRows()}</tbody></table></div>`;
+    updateLevel();
+  } else if (tab === "log") {
+    const live = logRows.filter((e) => !e.off), call = live.filter((e) => e.type === "call");
+    const hours = Array.from({ length: 24 }, () => 0); call.forEach((e) => hours[Number(e.t.slice(0, 2))]++);
+    const mx = Math.max(1, ...hours);
+    m.innerHTML = `
+      <div class="card"><div class="row"><input type="date" id="logDate" value="${logDate}" style="flex:1" onchange="logDate=this.value;loadLog()"><button class="btn gray sm" onclick="logDate=C.dateOf();loadLog()">今日</button></div>
+        <div class="row" style="margin-top:12px"><div><div class="note" style="margin:0">呼び込み</div><div class="big">${call.length}<small> 回</small></div></div>
+        <div style="margin-left:18px"><div class="note" style="margin:0">その他（5秒以上）</div><div class="big" style="font-size:28px">${live.filter((e) => e.type === "long").length}<small> 回</small></div></div></div>
+        <div class="note">時間帯ごとの呼び込み回数</div>
+        <div class="hours">${hours.map((n) => `<div style="height:${n / mx * 100}%" title="${n}回"></div>`).join("")}</div>
+        <div class="hl">${hours.map((_, h) => `<span>${h % 3 === 0 ? h : ""}</span>`).join("")}</div>
+        ${loading ? `<div class="note">読み込み中…</div>` : ""}${err ? `<div class="err">${esc(err)}</div>` : ""}${msg ? `<div class="ok">${esc(msg)}</div>` : ""}
+      </div>
+      <div class="card"><p class="h">1回ずつの記録</p>
+        <table><thead><tr><th>時刻</th><th class="n">長さ</th><th class="n">最大dB</th><th>種別</th><th></th></tr></thead><tbody>
+        ${logRows.length ? logRows.map((e, i) => `<tr class="${e.off ? "off" : ""}"><td>${e.t.slice(0, 8)}</td><td class="n">${e.manual ? "-" : e.dur + "秒"}</td><td class="n">${e.manual ? "-" : e.peak}</td><td>${tag(e)}${e.unsent ? " <span class='note'>未送信</span>" : ""}</td>
+          <td class="n">${e.unsent ? "" : `<button class="btn gray sm" onclick="toggleOff(${i})">${e.off ? "戻す" : "取り消し"}</button>`}</td></tr>`).join("") : `<tr><td colspan="5" class="note">この日の記録はありません</td></tr>`}
+        </tbody></table>
+        <p class="note">数えすぎた分は「取り消し」、数え漏れは下で追加できます。</p>
+        <div class="row" style="margin-top:8px"><input type="time" id="manT" value="12:00" style="width:140px"><button class="btn sm" onclick="addMan()">＋ 呼び込み1回を追加</button></div>
+      </div>`;
+  } else if (tab === "days") {
+    const days = monthData || {}, keys = Object.keys(days).sort();
+    const total = keys.reduce((a, k) => a + days[k].call, 0), mx = Math.max(1, ...keys.map((k) => days[k].call));
+    m.innerHTML = `<div class="card"><div class="row"><input type="month" value="${monthSel}" style="flex:1" onchange="monthSel=this.value;loadMonth()"></div>
+      <div class="row" style="margin-top:12px"><div><div class="note" style="margin:0">月の合計</div><div class="big">${total}<small> 回</small></div></div>
+      <div style="margin-left:18px"><div class="note" style="margin:0">記録のある日の平均</div><div class="big" style="font-size:28px">${keys.length ? Math.round(total / keys.length * 10) / 10 : 0}<small> 回/日</small></div></div></div>
+      ${loading ? `<div class="note">読み込み中…</div>` : ""}${err ? `<div class="err">${esc(err)}</div>` : ""}</div>
+      <div class="card"><p class="h">日ごとの呼び込み回数</p>
+      ${keys.length ? `<div class="bars">${keys.map((k) => { const d = new Date(k + "T00:00:00"); return `<span>${Number(k.slice(5, 7))}/${Number(k.slice(8))}(${WD[d.getDay()]})</span><div><div class="b" style="width:${days[k].call / mx * 100}%"></div></div><b style="text-align:right">${days[k].call}</b>`; }).join("")}</div>
+      <table style="margin-top:12px"><thead><tr><th>日付</th><th class="n">呼び込み</th><th class="n">その他</th><th>最初〜最後</th></tr></thead><tbody>${keys.map((k) => `<tr onclick="logDate='${k}';go('log')" style="cursor:pointer"><td>${k.slice(5)}</td><td class="n">${days[k].call}</td><td class="n">${days[k].other}</td><td>${days[k].first ? days[k].first.slice(0, 5) + "〜" + days[k].last.slice(0, 5) : "-"}</td></tr>`).join("")}</tbody></table>` : `<div class="note">この月の記録はありません</div>`}</div>`;
+  } else {
+    m.innerHTML = `
+      <div class="card"><p class="h">数え方</p>
+        <label class="f">呼び込みとみなす大きさ（dB）</label><input type="number" id="s_thr" value="${c.thr}">
+        <label class="f">最短の長さ（秒）— これ以上続いたら1回</label><input type="number" step="0.1" id="s_min" value="${c.minSec}">
+        <label class="f">長すぎる声（秒）— これ以上続いたら「その他(レジ・雑談)」で数えない</label><input type="number" step="0.5" id="s_max" value="${c.maxSec}">
+        <label class="f">途切れても同じ1回とみなす間隔（秒）</label><input type="number" step="0.1" id="s_hang" value="${c.hang}">
+        <label class="f">この端末の名前（例：レジ）</label><input type="text" id="s_place" value="${esc(c.place)}">
+        <div class="row" style="margin-top:12px"><button class="btn" onclick="saveSet()">保存</button></div>${msg ? `<div class="ok">${esc(msg)}</div>` : ""}</div>
+      <div class="card"><p class="h">大きさの合わせ込み（最初に1回）</p>
+        <p class="note" style="margin-top:0">iPadのマイクでは、dBの絶対値が正確には出ません。いつもの呼び込みの声を出して、その大きさを「${c.thr}dB」として登録します。</p>
+        <ol class="note" style="padding-left:18px"><li>騒音計のアプリを別の端末で開き、${c.thr}dBになる大きさを確かめます。</li><li>「合わせ込みを始める」を押し、6秒間、その大きさで「いらっしゃいませ」を繰り返します。</li></ol>
+        ${meterHtml()}
+        <div class="row" style="margin-top:12px"><button class="btn" id="calBtn" onclick="doCalib()" ${calibBusy ? "disabled" : ""}>${calibBusy ? "測定中…声を出してください" : "合わせ込みを始める"}</button><span class="note" style="margin:0">現在の補正値：${c.offset}</span></div>
+        ${calibMsg ? `<div class="ok">${esc(calibMsg)}</div>` : ""}
+        <label class="f">補正値を手で直す（メーターが騒音計アプリと合うまで）</label><input type="number" id="s_off" value="${c.offset}" onchange="C.saveCfg({offset:Number(this.value)||0})">
+        <p class="note">合わせ込み中はマイクを使うので、先に「計測」の画面で計測を始めてください。</p></div>`;
+    updateLevel();
+  }
+}
+function recentRows() {
+  const ev = C.todayStats().events.slice().reverse().slice(0, 12);
+  return ev.length ? ev.map((e) => `<tr class="${e.off ? "off" : ""}"><td>${e.t}</td><td class="n">${e.manual ? "-" : e.dur + "秒"}</td><td class="n">${e.manual ? "-" : e.peak}</td><td>${tag(e)}</td></tr>`).join("") : `<tr><td colspan="4" class="note">まだ記録がありません</td></tr>`;
+}
+function updateLevel() {
+  const b = $("mbar"), l = $("mlbl"); if (!b) return;
+  const lv = C.level, lo = 30, hi = 100, p = Math.max(0, Math.min(100, (lv - lo) / (hi - lo) * 100));
+  b.style.width = (C.running ? p : 0) + "%"; b.className = "bar" + (lv >= C.cfg.thr ? " hot" : "");
+  l.textContent = C.running && lv > -50 ? Math.round(lv) + " dB" : "--";
+}
+async function toggle() { err = ""; if (C.running) C.stop(); else { const ok = await C.start(); if (!ok) return; } render(); }
+async function loadLog() {
+  loading = true; err = ""; render();
+  try { logRows = await C.fetchDay(logDate); } catch (e) { err = "読み込めませんでした。通信を確認してください。"; logRows = []; }
+  loading = false; render();
+}
+async function loadMonth() {
+  loading = true; err = ""; render();
+  try { monthData = await C.fetchMonth(monthSel); } catch (e) { err = "読み込めませんでした。通信を確認してください。"; monthData = {}; }
+  loading = false; render();
+}
+async function toggleOff(i) {
+  const e = logRows[i]; msg = err = "";
+  try { await C.setOff(logDate, e.dev, e.id, !e.off); e.off = !e.off; msg = e.off ? "取り消しました" : "元に戻しました"; } catch (x) { err = "保存できませんでした。もう一度お試しください。"; }
+  render();
+}
+async function addMan() {
+  msg = err = "";
+  try { await C.addManual(logDate, $("manT").value || "12:00"); msg = "1回追加しました"; await loadLog(); return; } catch (x) { err = "保存できませんでした。もう一度お試しください。"; }
+  render();
+}
+function saveSet() {
+  const n = (id, d) => { const v = Number($(id).value); return Number.isFinite(v) && v > 0 ? v : d; };
+  C.saveCfg({ thr: n("s_thr", 70), minSec: n("s_min", 0.5), maxSec: n("s_max", 5), hang: n("s_hang", 0.4), place: $("s_place").value.trim() });
+  msg = "保存しました"; render();
+}
+async function doCalib() {
+  if (!C.running) { calibMsg = "先に「計測」の画面で計測を始めてください。"; render(); return; }
+  calibBusy = true; calibMsg = ""; render();
+  const r = await C.calibrate(6, C.cfg.thr);
+  calibBusy = false; calibMsg = r ? `合わせ込みました（声の大きさ ${r.avg} → ${C.cfg.thr}dB。補正値 ${r.offset}）` : "声が十分に拾えませんでした。もう一度お試しください。";
+  render();
+}
+let lastRender = 0;
+C.on((type, data) => {
+  if (type === "level") { updateLevel(); return; }
+  if (type === "error") { err = data; render(); return; }
+  if (tab === "measure" || type === "state" || type === "cfg") { const n = Date.now(); if (type === "event" || type === "state" || type === "sync" || type === "saved" || type === "saveError" || n - lastRender > 500) { lastRender = n; if (!(tab === "set" && calibBusy)) render(); } }
+});
+$("devchip").textContent = "端末 " + C.dev;
+renderTabs(); render(); C.syncToday();
+</script>
+</body>
+</html>
