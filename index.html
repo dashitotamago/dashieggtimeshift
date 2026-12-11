@@ -2,891 +2,1850 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-<meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-title" content="レジ" />
-<title>レジ</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>シフト管理板</title>
 <style>
-:root {
-  --blue: #1ea4e0; --blue-d: #1587bd; --blue-bg: #e6f5fc;
-  --bg: #efefef; --card: #fff; --line: #dcdcdc; --text: #333; --muted: #8a8a8a;
-  --red: #e5483c; --green: #2e9e5b; --orange: #f08c1a;
-}
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif; overscroll-behavior: none; }
-body { -webkit-user-select: none; user-select: none; }
-button { font-family: inherit; cursor: pointer; }
-#app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
-.topbar { height: 54px; background: #fff; border-bottom: 1px solid var(--line); display: flex; align-items: center; padding: 0 10px; gap: 8px; flex-shrink: 0; }
-.topbar .title { flex: 1; text-align: center; font-weight: 700; font-size: 17px; }
-.topbar.blue { background: var(--blue); color: #fff; border-bottom: none; }
-.pill { border: none; background: #f3f3f3; color: var(--blue-d); border-radius: 20px; padding: 9px 16px; font-size: 15px; font-weight: 600; }
-.pill.on { background: var(--blue); color: #fff; }
-.pill.warn { background: #fdecea; color: var(--red); }
-.nav { display: flex; gap: 6px; }
-.nav button { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 8px 12px; font-size: 14px; font-weight: 600; color: var(--text); }
-.nav button .ic { display: block; font-size: 18px; line-height: 1.1; }
-.chip { font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 12px; background: #eee; color: #666; white-space: nowrap; }
-.chip.off { background: #fdecea; color: var(--red); }
-.chip.pend { background: #fff3e0; color: #b36200; }
-.chip.ok { background: #e6f6ec; color: var(--green); }
-.chip.test { background: #fff3e0; color: #b36200; }
-
-/* ---- 提供前ボード ---- */
-.sandchip { background: #fff3dc; color: #7a4300; border-radius: 20px; padding: 6px 16px; font-weight: 800; font-size: 17px; white-space: nowrap; margin-left: 8px; }
-.sandchip b { font-size: 26px; color: #c46a00; margin-left: 4px; }
-.cntbar { display: flex; gap: 8px; align-items: stretch; padding: 6px 12px; background: #fff; border-bottom: 1px solid var(--line, #ddd); overflow-x: auto; flex-shrink: 0; }
-.cntbar .cb { display: flex; align-items: baseline; gap: 8px; background: #f1f6fb; border-radius: 10px; padding: 6px 14px; white-space: nowrap; }
-.cntbar .cb span { font-size: 14px; color: #555; font-weight: 700; }
-.cntbar .cb b { font-size: 26px; line-height: 1.1; }
-.cntbar .cb.sand { background: #fff3dc; } .cntbar .cb.sand b { color: #c46a00; }
-.cntbar .cb-note { align-self: center; font-size: 12px; color: #999; margin-left: auto; white-space: nowrap; }
-.board { flex: 1; display: flex; min-height: 0; }
-.board-cards { flex: 1; display: flex; gap: 10px; padding: 12px; overflow-x: auto; overflow-y: hidden; align-items: stretch; }
-.board-empty { margin: auto; color: var(--muted); font-size: 18px; }
-.ocard { flex: 0 0 168px; background: #fff; border-radius: 10px; border: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; }
-.ocard .oh { padding: 10px 12px; background: var(--blue-bg); border-bottom: 1px solid var(--line); }
-.ocard .oh .no { font-weight: 800; font-size: 17px; }
-.ocard .oh .meta { font-size: 13px; color: #555; margin-top: 2px; display: flex; justify-content: space-between; }
-.ocard.late .oh { background: #fdecea; }
-.ocard .items { flex: 1; overflow-y: auto; padding: 8px 12px; }
-.ocard .it { display: flex; justify-content: space-between; gap: 6px; padding: 7px 0; border-bottom: 1px dashed var(--line); font-size: 16px; font-weight: 600; }
-.ocard .it .q { color: var(--blue-d); font-weight: 800; }
-.ocard .served { margin: 8px; border: none; border-radius: 10px; background: var(--blue); color: #fff; font-size: 16px; font-weight: 800; padding: 12px 0; }
-.ocard .served:active { background: var(--blue-d); }
-.pending-dot { font-size: 11px; color: #b36200; font-weight: 700; }
-.board-side { flex: 0 0 96px; padding: 12px 0 12px 12px; display: flex; flex-direction: column; gap: 10px; }
-.big-btn { border: none; border-radius: 12px; background: var(--blue); color: #fff; font-weight: 800; font-size: 20px; flex: 1; box-shadow: 0 2px 0 var(--blue-d); }
-.big-btn:active { background: var(--blue-d); }
-.side-btn { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 10px 4px; font-size: 12px; font-weight: 700; color: var(--text); }
-.toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #333; color: #fff; padding: 12px 18px; border-radius: 10px; font-weight: 700; font-size: 15px; z-index: 50; display: flex; gap: 14px; align-items: center; box-shadow: 0 4px 14px rgba(0,0,0,.3); max-width: 92%; }
-.toast button { background: none; border: 1px solid #fff; color: #fff; border-radius: 6px; padding: 5px 10px; font-weight: 700; }
-.toast.bad { background: var(--red); }
-
-/* ---- 客数 ---- */
-.center-wrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; }
-.panel { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
-.quick { display: flex; gap: 10px; margin-bottom: 14px; }
-.quick button { flex: 1; font-size: 24px; font-weight: 800; padding: 22px 0; border: none; border-radius: 10px; background: var(--blue-bg); color: var(--blue-d); }
-.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.keypad button { font-size: 24px; font-weight: 700; padding: 16px 0; border: 1px solid var(--line); background: #fafafa; border-radius: 10px; }
-.keypad button:active { background: var(--blue-bg); }
-.keypad .go { background: var(--blue); color: #fff; border-color: var(--blue); }
-.disp { font-size: 34px; font-weight: 800; text-align: right; padding: 8px 6px 12px; border-bottom: 2px solid var(--blue); margin-bottom: 12px; min-height: 60px; }
-
-/* ---- 商品選択 ---- */
-.split { flex: 1; display: flex; min-height: 0; }
-.left { flex: 0 0 36%; max-width: 420px; background: #fff; border-right: 1px solid var(--line); display: flex; flex-direction: column; }
-.left .lh { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.left .lh b { font-size: 14px; }
-.gbtn { border: 1px solid var(--line); background: #fafafa; border-radius: 16px; padding: 6px 12px; font-weight: 700; font-size: 14px; }
-.gbtn.on { background: var(--blue); color: #fff; border-color: var(--blue); }
-.lines { flex: 1; overflow-y: auto; }
-.line { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #eee; }
-.line .nm { flex: 1; font-size: 16px; font-weight: 600; }
-.line .pr { font-size: 14px; color: var(--muted); min-width: 64px; text-align: right; }
-.line { flex-wrap: wrap; }
-.line .tk { flex: 0 0 100%; display: flex; align-items: center; gap: 8px; font-size: 13px; color: #888; margin-top: -2px; }
-.line .tk.on { color: #c2580a; font-weight: 800; }
-.line .tk .qb { width: 28px; height: 28px; font-size: 16px; border-radius: 14px; }
-.tkall { margin-left: auto; border: 1px solid #f0b27a; background: #fff; color: #c2580a; border-radius: 18px; padding: 8px 14px; font-weight: 800; font-size: 14px; }
-.tkall.on { background: #f08c1a; color: #fff; border-color: #f08c1a; }
-.ocard.tk-all { border: 2px solid #f08c1a; } .ocard.tk-all .oh { background: #ffe3c2; }
-.ocard.tk-part { border: 2px solid #f6c76b; } .ocard.tk-part .oh { background: #fff2cf; }
-.ocard .tkb { display: inline-block; background: #f08c1a; color: #fff; border-radius: 10px; padding: 1px 8px; font-size: 12px; font-weight: 800; margin-left: 6px; }
-.ocard .tkb.part { background: #e0a21b; }
-.ocard .it.tk .nm2 { color: #c2580a; }
-.ocard .it .tq { display: block; font-size: 12px; color: #c2580a; font-weight: 800; }
-.ocard .memo { margin: 0 8px 4px; padding: 5px 8px; background: #fffbe6; border: 1px solid #f1e3a0; border-radius: 6px; font-size: 13px; }
-.memo-in { width: 100%; border: 1px solid #ddd; border-radius: 8px; padding: 8px 10px; font-size: 14px; margin-top: 10px; font-family: inherit; }
-.line .nm { min-width: 0; }
-.qb { width: 36px; height: 36px; border-radius: 18px; border: 1px solid var(--line); background: #fff; font-size: 20px; font-weight: 700; }
-.qn { min-width: 26px; text-align: center; font-weight: 800; font-size: 17px; }
-.lfoot { border-top: 1px solid var(--line); padding: 10px 12px; }
-.lfoot .tot { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
-.lfoot .tot .amt { font-size: 28px; font-weight: 800; }
-.row-btns { display: flex; gap: 8px; }
-.btn { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 14px 12px; font-size: 16px; font-weight: 700; }
-.btn.pri { background: var(--blue); color: #fff; border-color: var(--blue); flex: 1; }
-.btn.pri:disabled { background: #cfcfcf; border-color: #cfcfcf; }
-.btn.danger { color: var(--red); border-color: var(--red); background: #fff; }
-.right { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.crumb { padding: 10px 14px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); background: #fff; min-height: 50px; }
-.crumb button { border: none; background: none; color: var(--blue-d); font-weight: 700; font-size: 16px; }
-.tiles { flex: 1; overflow-y: auto; padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; align-content: start; }
-.tile { position: relative; min-height: 84px; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 8px; font-size: 16px; font-weight: 700; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; border-bottom: 4px solid #cfd6da; }
-.tile .pp { font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 3px; }
-.tile.cat { background: #eceff1; }
-.tile:active { background: var(--blue-bg); }
-.tile.sold { background: #f3f3f3; color: #b5b5b5; border-bottom-color: #ddd; }
-.tile.sold::after { content: "売切"; position: absolute; top: 6px; right: 6px; font-size: 11px; background: var(--red); color: #fff; padding: 2px 6px; border-radius: 8px; }
-.tile .cnt { position: absolute; top: -8px; left: -8px; background: var(--blue); color: #fff; min-width: 26px; height: 26px; border-radius: 13px; font-size: 14px; font-weight: 800; display: flex; align-items: center; justify-content: center; padding: 0 6px; }
-
-/* ---- 会計 ---- */
-.pay-wrap { flex: 1; display: flex; gap: 14px; padding: 14px; min-height: 0; overflow: auto; }
-.pay-left { flex: 0 0 300px; }
-.pay-right { flex: 1; min-width: 0; }
-.sumline { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: 16px; }
-.sumline.total { font-size: 28px; font-weight: 800; border-bottom: none; padding-top: 14px; }
-.methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
-.methods button { padding: 22px 6px; font-size: 20px; font-weight: 800; border: 2px solid var(--line); background: #fff; border-radius: 12px; }
-.methods button.on { border-color: var(--blue); background: var(--blue-bg); color: var(--blue-d); }
-.calc-top { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
-.calc-top > div { flex: 1; background: #f7f7f7; border-radius: 10px; padding: 10px 12px; }
-.calc-top .lab { font-size: 13px; color: var(--muted); }
-.calc-top .val { font-size: 30px; font-weight: 800; text-align: right; }
-.calc-top .val.chg { color: var(--green); }
-.calc-quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
-.calc-quick button { padding: 12px 0; border: 1px solid var(--blue); background: #fff; color: var(--blue-d); font-weight: 700; border-radius: 10px; font-size: 16px; }
-.calc-pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.calc-pad button { padding: 16px 0; font-size: 22px; font-weight: 700; border: 1px solid var(--line); background: #fafafa; border-radius: 10px; }
-
-/* ---- 一覧系 ---- */
-.list-wrap { flex: 1; overflow-y: auto; padding: 12px; }
-.hrow { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 8px; display: flex; gap: 12px; align-items: center; }
-.hrow .main { flex: 1; min-width: 0; }
-.hrow .t1 { font-weight: 800; font-size: 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.hrow .t2 { font-size: 14px; color: #555; margin-top: 4px; word-break: break-all; }
-.hrow .amt { font-size: 20px; font-weight: 800; text-align: right; }
-.tag { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 10px; background: #eee; color: #555; }
-.tag.v { background: #fdecea; color: var(--red); }
-.tag.s { background: #e6f6ec; color: var(--green); }
-.tag.p { background: #e6f5fc; color: var(--blue-d); }
-.voided .t2, .voided .amt { text-decoration: line-through; color: #aaa; }
-.field { display: block; font-size: 13px; color: var(--muted); font-weight: 700; margin: 12px 0 4px; }
-.inp { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 11px 12px; font-size: 17px; background: #fff; font-family: inherit; user-select: text; -webkit-user-select: text; }
-.modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 60; padding: 14px; }
-.modal { background: #fff; border-radius: 14px; padding: 18px; width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto; }
-.modal h3 { margin: 0 0 4px; font-size: 18px; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.sold-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-.sbtn { position: relative; border: 2px solid var(--line); background: #fff; border-radius: 10px; padding: 18px 8px; font-size: 17px; font-weight: 700; text-align: center; }
-.sbtn.on { border-color: var(--red); background: #fdecea; color: var(--red); }
-.sbtn small { display: block; font-size: 12px; font-weight: 600; margin-top: 4px; }
-.note { font-size: 13px; color: var(--muted); line-height: 1.6; }
-.warn-box { background: #fff3e0; color: #8a4b00; border: 1px solid #f0d3a0; border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.6; margin: 10px 12px 0; }
-@media (max-width: 760px) { .split { flex-direction: column; } .left { flex: 0 0 44%; max-width: none; } .pay-wrap { flex-direction: column; } .pay-left { flex: none; } }
+  :root {
+    --bg: #F6F3EC;
+    --ink: #22282F;
+    --border: #DED7C6;
+    --green: #2F6F4E;
+    --orange: #B5541E;
+    --orange-bg: #FBE9D6;
+    --rose: #C1666B;
+    --rose-bg: #F3E3E3;
+    --muted: #7A756A;
+    --muted2: #9A968C;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+  }
+  .disp { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 700; }
+  header { background: var(--ink); border-bottom: 1px solid var(--border); }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 0 20px; }
+  .header-row { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+  .logo-badge {
+    width: 36px; height: 36px; border-radius: 4px; background: var(--orange);
+    display: flex; align-items: center; justify-content: center; color: #F6F3EC; font-size: 18px;
+  }
+  h1 { margin: 0; font-size: 20px; color: #F6F3EC; }
+  h1 .tag { font-size: 12px; font-weight: 400; margin-left: 8px; color: #E0A458; }
+  .sub { margin: 2px 0 0; font-size: 12px; color: #B8B2A2; }
+  .flash { font-size: 12px; color: #E0A458; }
+  .switch-link { font-size: 12px; color: #B8B2A2; text-decoration: underline; cursor: pointer; }
+  .month-nav { display: flex; align-items: center; justify-content: space-between; padding: 16px 0; }
+  .month-nav button { background: none; border: none; font-size: 20px; cursor: pointer; padding: 8px 14px; border-radius: 999px; }
+  .month-nav button:hover { background: rgba(0,0,0,0.05); }
+  .month-label { font-size: 18px; font-weight: 700; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 24px; }
+  .tab-btn {
+    background: none; border: none; border-bottom: 2px solid transparent; cursor: pointer;
+    padding: 10px 16px; font-size: 14px; font-weight: 500; color: var(--muted); margin-bottom: -1px;
+  }
+  .tab-btn.active { color: var(--green); border-color: var(--green); }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 16px; }
+  .card + .card { margin-top: 12px; }
+  .grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  @media (min-width: 640px) { .grid { grid-template-columns: 1fr 1fr; } }
+  .date-label { display: flex; align-items: baseline; gap: 6px; }
+  .date-num { font-weight: 700; font-size: 14px; }
+  .date-dow { font-size: 12px; }
+  .badge { font-size: 10px; padding: 2px 6px; border-radius: 999px; margin-left: 4px; }
+  .badge-weekend { background: var(--orange-bg); color: var(--orange); }
+  .badge-locked { background: var(--rose-bg); color: var(--rose); display: inline-flex; align-items: center; gap: 3px; }
+  .slot-btn {
+    display: flex; align-items: center; justify-content: space-between; padding: 8px 12px;
+    border-radius: 4px; font-size: 14px; border: 1px solid var(--border); color: var(--muted);
+    background: #fff; cursor: pointer; margin-top: 8px; width: 100%;
+  }
+  .slot-btn:first-of-type { margin-top: 12px; }
+  .slot-btn.checked { background: var(--orange-bg); border-color: var(--orange); color: var(--orange); }
+  input[type=text], input[type=number], input[type=password], input[type=time] {
+    width: 100%; border: 1px solid var(--border); border-radius: 4px; padding: 8px 12px; font-size: 14px;
+  }
+  label.field-label { font-size: 12px; font-weight: 500; color: var(--muted); display: block; margin-bottom: 4px; }
+  .submit-btn, .save-btn, .add-btn {
+    margin-top: 20px; display: inline-flex; align-items: center; gap: 6px; padding: 12px 24px;
+    border-radius: 4px; font-size: 14px; font-weight: 500; border: none; cursor: pointer; color: #fff;
+  }
+  .submit-btn { background: var(--green); }
+  .save-btn { background: var(--ink); }
+  .add-btn { background: var(--orange); padding: 8px 14px; font-size: 13px; margin-top: 8px; }
+  .holiday-chip {
+    font-size: 12px; padding: 4px 8px; border-radius: 4px; border: 1px solid var(--border);
+    color: var(--muted2); background: #fff; cursor: pointer; margin: 2px;
+  }
+  .holiday-chip.active { background: var(--orange); border-color: var(--orange); color: #fff; }
+  .assign-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .assign-row:first-child { margin-top: 0; }
+  .assign-label { font-size: 12px; color: var(--muted); width: 130px; flex-shrink: 0; }
+  select { flex: 1; border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; font-size: 14px; }
+  table { width: 100%; font-size: 14px; border-collapse: collapse; }
+  th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 8px 6px 0; }
+  td { padding: 8px 8px 8px 0; border-top: 1px solid #EFEAE0; vertical-align: top; }
+  .footer-note { max-width: 900px; margin: 0 auto; padding: 8px 20px 40px; font-size: 12px; color: var(--muted2); }
+  .center-msg { text-align: center; padding: 100px 20px; color: var(--muted); }
+  .slot-editor-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  .slot-editor-row input[type=text] { flex: 1; min-width: 100px; }
+  .slot-editor-row input[type=time] { width: 110px; }
+  .remove-btn {
+    background: none; border: 1px solid var(--rose); color: var(--rose); border-radius: 4px;
+    padding: 6px 10px; font-size: 12px; cursor: pointer; flex-shrink: 0;
+  }
+  .staff-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  .staff-row input[type=text], .staff-row input[type=number] { flex: 1; min-width: 90px; }
+  .section-title { font-size: 13px; font-weight: 700; margin: 16px 0 4px; color: var(--muted); }
+  .section-title:first-child { margin-top: 0; }
+  .cost-total { font-size: 13px; color: var(--green); font-weight: 700; margin-top: 4px; }
+  .grand-total { font-size: 16px; font-weight: 700; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .welcome-row { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+  .text-link { color: var(--muted); text-decoration: underline; cursor: pointer; background: none; border: none; font-size: 12px; padding: 0; }
 </style>
 </head>
 <body>
-<div id="app"></div>
-<div id="modal"></div>
-<div id="toast-host"></div>
+<div id="root"></div>
 
-<script src="config.js" onerror="void 0"></script>
-<script src="firebase-config.js" onerror="void 0"></script>
-<script src="firebase-app-compat.js" onerror="void 0"></script>
-<script src="firebase-firestore-compat.js" onerror="void 0"></script>
 <script>
-// =====================================================================
-//  レジアプリ(提供前ボード・会計・売切・商品管理)
-//  データはシフトアプリ・定時報告アプリと同じ「GAS＋スプレッドシート(Dataシート)」に保存。複数タブレットは数秒おきに同期。
-//  Wi-Fiが無い時は端末に保存して、つながった時に自動で送信(未送信キュー)。
-//  config.js が空の時は「試験モード」(この端末だけ・保存はブラウザ内)で動きます。
-// =====================================================================
-const MOCK = /[?&]mock=1/.test(location.search);
-const FB_OK = !MOCK && !!(window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.projectId && !/^YOUR_/.test(window.FIREBASE_CONFIG.projectId) && window.firebase);
-const GAS_OK = !MOCK && !FB_OK && !!window.REG_API_URL;
-
-// ---------------- 保存先の切替(GAS / 試験用ローカル) ----------------
-const Store = (function () {
-  if (FB_OK) {
-    // Firebase(Firestore): 複数タブレットが即時に同期。オフライン中は端末に保存し、復帰後に自動送信
-    firebase.initializeApp(window.FIREBASE_CONFIG);
-    const fs = firebase.firestore();
-    fs.enablePersistence({ synchronizeTabs: true }).catch((e) => console.warn("persistence", e && e.code));
-    const lastSnap = { fromCache: false };
-    return {
-      mode: "firebase",
-      isOnline: () => navigator.onLine !== false && !lastSnap.fromCache,
-      sub(coll, field, val, cb) {
-        let q = fs.collection(coll);
-        if (field) q = q.where(field, "==", val);
-        return q.onSnapshot({ includeMetadataChanges: true }, (snap) => {
-          lastSnap.fromCache = snap.metadata.fromCache;
-          cb(snap.docs.map((d) => ({ ...d.data(), id: d.id, _pending: d.metadata.hasPendingWrites })));
-        }, (err) => console.error("snapshot", coll, err));
-      },
-      set(coll, id, obj) { fs.collection(coll).doc(id).set(obj).catch((e) => console.error("set", e)); },
-      patch(coll, id, p) { fs.collection(coll).doc(id).set(p, { merge: true }).catch((e) => console.error("patch", e)); },
-      async getDoc(coll, id) { try { const d = await fs.collection(coll).doc(id).get(); return d.exists ? { ...d.data(), id: d.id } : null; } catch (e) { return null; } },
-      async listRange(coll, field, from, to) { try { const s = await fs.collection(coll).where(field, ">=", from).where(field, "<=", to).get(); return s.docs.map((d) => ({ ...d.data(), id: d.id })); } catch (e) { return []; } },
-      async fetchOrders(from, to) { return this.listRange("orders", "bd", from, to); },
-    };
-  }
-  if (GAS_OK) {
-    const API = window.REG_API_URL;
-    const PFX = { orders: "regOrder:", products: "regProduct:", closings: "regClosing:", daily: "regDaily:" };
-    const cache = {};
-    const load = (c) => { if (!cache[c]) { try { cache[c] = JSON.parse(localStorage.getItem("regdb_" + c) || "{}"); } catch (e) { cache[c] = {}; } } return cache[c]; };
-    const save = (c) => { try { localStorage.setItem("regdb_" + c, JSON.stringify(cache[c])); } catch (e) {} };
-    let outbox = []; try { outbox = JSON.parse(localStorage.getItem("regOutbox") || "[]"); } catch (e) {}
-    const saveBox = () => { try { localStorage.setItem("regOutbox", JSON.stringify(outbox)); } catch (e) {} };
-    const isPending = (c, id) => outbox.some((x) => x.coll === c && x.id === id);
-    const keyOf = (c, id, doc) => (c === "orders" ? PFX.orders + doc.bd + ":" + id : PFX[c] + id);
-    const subs = [];
-    let lastOk = true, flushing = false, polling = false, flushGen = 0;
-    function docsOf(coll) { const c = load(coll); return Object.keys(c).map((id) => ({ ...c[id], id, _pending: isPending(coll, id) })); }
-    function emit() { subs.forEach((s) => s.cb(docsOf(s.coll).filter((d) => !s.field || d[s.field] === s.val))); }
-    function put(coll, id, doc) {
-      const c = load(coll); c[id] = doc; save(coll);
-      const k = keyOf(coll, id, doc);
-      const ex = outbox.find((x) => x.key === k);
-      if (ex) ex.v = (ex.v || 0) + 1; else outbox.push({ coll, id, key: k, v: 1 });
-      saveBox(); emit(); flush();
-    }
-    async function flush() {
-      if (flushing || !outbox.length) return;
-      flushing = true;
-      try {
-        while (outbox.length) {
-          const it = outbox[0], doc = load(it.coll)[it.id];
-          if (!doc) { outbox.shift(); saveBox(); continue; }
-          const v = it.v;
-          const res = await fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "set", key: it.key, value: JSON.stringify(doc) }) });
-          const j = await res.json();
-          if (!j || !j.ok) throw new Error("bad response");
-          if (it.v === v) outbox.shift();
-          saveBox(); flushGen++; lastOk = true; emit();
-        }
-      } catch (e) { lastOk = false; emit(); setTimeout(flush, 8000); }
-      finally { flushing = false; }
-    }
-    async function poll() {
-      if (polling) return;
-      polling = true;
-      const g = flushGen;
-      try {
-        const set = new Set([PFX.products]);
-        subs.forEach((s) => { if (s.coll === "orders") set.add(PFX.orders + s.val + ":"); });
-        const arr = [...set];
-        const res = await fetch(API + "?action=getMany&keys=%5B%5D&prefixes=" + encodeURIComponent(JSON.stringify(arr)));
-        const j = await res.json();
-        if (!j || !j.lists) throw new Error("bad response");
-        lastOk = true;
-        if (g !== flushGen || flushing) { emit(); return; } // 送信が終わった直後の古い読み込みは捨てる
-        arr.forEach((pf) => {
-          const coll = pf === PFX.products ? "products" : "orders";
-          const c = load(coll), seen = {};
-          (j.lists[pf] || []).forEach((it) => {
-            const id = String(it.key).split(":").pop(); seen[id] = 1;
-            if (isPending(coll, id)) return;
-            try { c[id] = JSON.parse(it.value); } catch (e) {}
-          });
-          Object.keys(c).forEach((id) => {
-            if (seen[id] || isPending(coll, id)) return;
-            if (coll === "products" || PFX.orders + c[id].bd + ":" === pf) delete c[id];
-          });
-          save(coll);
-        });
-        emit();
-      } catch (e) { lastOk = false; emit(); }
-      finally { polling = false; }
-    }
-    setInterval(poll, 5000);
-    setInterval(flush, 15000);
-    window.addEventListener("online", () => { flush(); poll(); });
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) { flush(); poll(); } });
-    return {
-      mode: "gas",
-      isOnline: () => navigator.onLine !== false && lastOk,
-      sub(coll, field, val, cb) {
-        const s = { coll, field, val, cb }; subs.push(s);
-        setTimeout(() => { cb(docsOf(coll).filter((d) => !field || d[field] === val)); poll(); flush(); }, 0);
-        return () => { const i = subs.indexOf(s); if (i >= 0) subs.splice(i, 1); };
-      },
-      set(coll, id, obj) { put(coll, id, { ...obj }); },
-      patch(coll, id, p) { const cur = load(coll)[id] || {}; put(coll, id, { ...cur, ...p }); },
-      async getDoc(coll, id) {
-        if (isPending(coll, id)) return { ...load(coll)[id], id };
-        try {
-          const res = await fetch(API + "?action=get&key=" + encodeURIComponent(PFX[coll] + id));
-          const j = await res.json();
-          if (j && j.value) { const d = JSON.parse(j.value); load(coll)[id] = d; save(coll); return { ...d, id }; }
-          return null;
-        } catch (e) { const d = load(coll)[id]; return d ? { ...d, id } : null; }
-      },
-      async listRange(coll, field, from, to) {
-        const loc = load(coll); const out = {};
-        try {
-          const res = await fetch(API + "?action=getMany&keys=%5B%5D&prefixes=" + encodeURIComponent(JSON.stringify([PFX[coll]])));
-          const j = await res.json();
-          ((j && j.lists && j.lists[PFX[coll]]) || []).forEach((it) => { try { const d = JSON.parse(it.value); out[String(it.key).split(":").pop()] = d; } catch (e) {} });
-        } catch (e) {}
-        Object.keys(loc).forEach((id) => { if (isPending(coll, id) || !out[id]) out[id] = loc[id]; });
-        return Object.keys(out).map((id) => ({ ...out[id], id })).filter((d) => d[field] >= from && d[field] <= to);
-      },
-      async fetchOrders(from, to) {
-        const ms = []; let y = Number(from.slice(0, 4)), m = Number(from.slice(5, 7));
-        const ey = Number(to.slice(0, 4)), em = Number(to.slice(5, 7));
-        while (y < ey || (y === ey && m <= em)) { ms.push(PFX.orders + y + "-" + String(m).padStart(2, "0")); m++; if (m > 12) { m = 1; y++; } }
-        const out = {};
-        try {
-          const res = await fetch(API + "?action=getMany&keys=%5B%5D&prefixes=" + encodeURIComponent(JSON.stringify(ms)));
-          const j = await res.json();
-          ms.forEach((pf) => ((j && j.lists && j.lists[pf]) || []).forEach((it) => { try { out[String(it.key).split(":").pop()] = JSON.parse(it.value); } catch (e) {} }));
-        } catch (e) {}
-        const loc = load("orders"); Object.keys(loc).forEach((id) => { if (isPending("orders", id) || !out[id]) out[id] = loc[id]; });
-        return Object.keys(out).map((id) => ({ ...out[id], id })).filter((o) => o.bd >= from && o.bd <= to);
-      },
-    };
-  }
-  // 試験モード: localStorage + BroadcastChannel (同じブラウザの別タブで複数台のように動く)
-  const bc = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("reg_mock") : null;
-  const subs = [];
-  const rd = (c) => { try { return JSON.parse(localStorage.getItem("mock_" + c) || "{}"); } catch (e) { return {}; } };
-  const wr = (c, o) => localStorage.setItem("mock_" + c, JSON.stringify(o));
-  const offline = () => localStorage.getItem("mock_offline") === "1";
-  function fire() { subs.forEach((s) => s.run()); }
-  if (bc) bc.onmessage = () => fire();
-  const api = {
-    mode: "local",
-    isOnline: () => !offline(),
-    sub(coll, field, val, cb) {
-      const s = { run() { const o = rd(coll); cb(Object.keys(o).map((id) => ({ ...o[id], id })).filter((d) => !field || d[field] === val)); } };
-      subs.push(s); setTimeout(() => s.run(), 0);
-      return () => { const i = subs.indexOf(s); if (i >= 0) subs.splice(i, 1); };
-    },
-    set(coll, id, obj) { const o = rd(coll); o[id] = { ...obj, _pending: offline() }; wr(coll, o); fire(); bc && bc.postMessage(1); },
-    patch(coll, id, p) { const o = rd(coll); o[id] = { ...(o[id] || {}), ...p, _pending: offline() }; wr(coll, o); fire(); bc && bc.postMessage(1); },
-    async getDoc(coll, id) { const o = rd(coll); return o[id] ? { ...o[id], id } : null; },
-    async listRange(coll, field, from, to) { const o = rd(coll); return Object.keys(o).map((id) => ({ ...o[id], id })).filter((d) => d[field] >= from && d[field] <= to); },
-    async fetchOrders(from, to) { return this.listRange("orders", "bd", from, to); },
-  };
-  window.__mock = {
-    setOffline(v) {
-      localStorage.setItem("mock_offline", v ? "1" : "0");
-      if (!v) { ["orders", "products", "closings", "daily", "meta"].forEach((c) => { const o = rd(c); Object.keys(o).forEach((k) => { delete o[k]._pending; }); wr(c, o); }); }
-      fire(); bc && bc.postMessage(1); render();
-    },
-  };
-  return api;
-})();
-
-// ---------------- ユーティリティ ----------------
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const yen = (n) => (n < 0 ? "-" : "") + "¥" + Math.abs(Math.round(n || 0)).toLocaleString("ja-JP");
-const pad2 = (n) => String(n).padStart(2, "0");
-function ymd(d) { d = d || new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }
-function hm(ms) { const d = new Date(ms); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
-function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
-const exclOf = (incl, rate) => (rate > 0 ? Math.round(incl / (1 + rate / 100)) : incl);
-const inclOf = (excl, rate) => (rate > 0 ? Math.round(excl * (1 + rate / 100)) : excl);
-function lsGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
-function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-
-// 会計の集計
-function orderTotals(o) {
-  let incl = 0, excl = 0, cost = 0, qty = 0;
-  (o.items || []).forEach((it) => {
-    const li = it.unitIncl * it.qty;
-    incl += li; excl += (lsGet("reg_taxmode", "exempt") === "exempt" ? li : exclOf(li, it.taxRate)); cost += (Number(it.cost) || 0) * it.qty; qty += it.qty;
-  });
-  return { incl, excl, tax: incl - excl, cost, qty };
-}
-
-// ---------------- 状態 ----------------
-const state = {
-  view: "board",
-  products: [],
-  orders: [],         // 今日の会計
-  histDate: ymd(), histOrders: [],
-  today: ymd(),
-  draft: null,        // {guests, items:[{pid,name,qty,unitIncl,taxRate,cost}], cat:null}
-  pay: { method: "cash", received: "" },
-  deviceLetter: lsGet("reg_device", "A"),
-  tick: 0,
-  lastServed: null,
+// ==== ここにGoogle Apps ScriptのウェブアプリURLを貼り付けてください ====
+const CONFIG = {
+  API_URL: "https://script.google.com/macros/s/AKfycbzOSPmWXfZTvMLiOa8bucfhU3UgJdUqxucc7NWDCq2WMRHsjHqPFRDm34F8S3og8i_b/exec",
+  ADMIN_PASSWORD: "0310",
+  LATE_GRACE_MINUTES: 1,
 };
-let unsubOrders = null, unsubHist = null;
 
-function subscribeOrders() {
-  if (unsubOrders) unsubOrders();
-  unsubOrders = Store.sub("orders", "bd", state.today, (list) => { state.orders = list; softRender(); });
+const WEEKDAY_JP = ["日", "月", "火", "水", "木", "金", "土"];
+const DEFAULT_WEEKDAY_SLOTS = [{ id: "w1", label: "ワンオペ", start: "09:00", end: "18:00" }];
+const DEFAULT_HOLIDAY_SLOTS = [
+  { id: "s1", label: "10:00〜15:00", start: "10:00", end: "15:00" },
+  { id: "s2", label: "11:30〜16:30", start: "11:30", end: "16:30" },
+];
+const DEFAULT_HOLIDAY_END_SLOTS = [
+  { id: "h1", label: "10:00〜15:00", start: "10:00", end: "15:00" },
+  { id: "h2", label: "11:30〜16:30", start: "11:30", end: "16:30" },
+];
+
+// ---- 賞与の分割支給(按分) ----
+// plan: { id, name, total, startMonth:"YYYY-MM", months }。開始月から months か月間、金額を均等に按分(端数は最終月で調整)
+function monthIndexOf(mKey, startMonth) {
+  const [y1, m1] = String(mKey).split("-").map(Number), [y0, m0] = String(startMonth).split("-").map(Number);
+  return (y1 - y0) * 12 + (m1 - m0);
 }
-function subscribeHist() {
-  if (unsubHist) unsubHist();
-  unsubHist = Store.sub("orders", "bd", state.histDate, (list) => { state.histOrders = list; softRender(); });
+function bonusShare(plan, mKey) {
+  const n = Math.max(1, Math.floor(Number(plan.months) || 1)), total = Math.round(Number(plan.total) || 0);
+  const idx = monthIndexOf(mKey, plan.startMonth);
+  if (idx < 0 || idx >= n) return 0;
+  const base = Math.floor(total / n);
+  return idx === n - 1 ? total - base * (n - 1) : base;
 }
-Store.sub("products", null, null, (list) => { state.products = list; softRender(); });
+function planMonthLabel(startMonth, offset) {
+  const [y, m] = startMonth.split("-").map(Number); const d = new Date(y, m - 1 + offset, 1);
+  return `${d.getFullYear()}年${d.getMonth() + 1}月`;
+}
+function monthKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
+function dateKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+function daysInMonth(year, month) {
+  const arr = [];
+  const d = new Date(year, month, 1);
+  while (d.getMonth() === month) { arr.push(new Date(d)); d.setDate(d.getDate() + 1); }
+  return arr;
+}
+function periodInfoFor(d) {
+  const day = d.getDate(), y = d.getFullYear(), m = d.getMonth();
+  if (day <= 15) {
+    const deadline = new Date(y, m - 1, 20, 23, 59, 59);
+    return { deadline, label: `${deadline.getMonth() + 1}/${deadline.getDate()}` };
+  }
+  const deadline = new Date(y, m, 5, 23, 59, 59);
+  return { deadline, label: `${deadline.getMonth() + 1}/${deadline.getDate()}` };
+}
+function isLocked(d) { return new Date() > periodInfoFor(d).deadline; }
+function effectiveLocked(d) {
+  if (state.unlockedDates.includes(dateKey(d))) return false;
+  return isLocked(d);
+}
+function readRoute() { return window.location.hash.replace("#", "").toLowerCase() === "admin" ? "admin" : "staff"; }
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function uid() { return "slot_" + Math.random().toString(36).slice(2, 9); }
+function hmToMinutes(hm) {
+  const [h, m] = String(hm).split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+function slotHours(slot) {
+  let mins = hmToMinutes(slot.end) - hmToMinutes(slot.start);
+  if (mins < 0) mins += 24 * 60;
+  return mins / 60;
+}
+function fmtYen(n) { return "¥" + Math.round(n).toLocaleString("ja-JP"); }
+function hmDiffMinutes(aIso, bIso) { return (new Date(bIso) - new Date(aIso)) / 60000; }
+function calcHoursForPunches(records) {
+  const sorted = [...records].sort((a, b) => new Date(a.time) - new Date(b.time));
+  const inRec = sorted.find((r) => r.type === "in");
+  const outRecs = sorted.filter((r) => r.type === "out");
+  const outRec = outRecs.length ? outRecs[outRecs.length - 1] : null;
+  if (!inRec || !outRec) return 0;
+  const grossMin = hmDiffMinutes(inRec.time, outRec.time);
+  return grossMin > 0 ? grossMin / 60 : 0;
+}
+function firstInTime(records) {
+  const sorted = records.filter((r) => r.type === "in").sort((a, b) => new Date(a.time) - new Date(b.time));
+  return sorted.length ? new Date(sorted[0].time) : null;
+}
 
-let renderQueued = false;
-function softRender() { if (renderQueued) return; renderQueued = true; requestAnimationFrame(() => { renderQueued = false; if (state.view === "close" && window.clRefresh) { window.clRefresh(); return; } render(); }); }
+async function apiGet(key) {
+  try {
+    const res = await fetch(`${CONFIG.API_URL}?action=get&key=${encodeURIComponent(key)}`);
+    const data = await res.json();
+    if (!data || data.value == null || data.value === "") return null;
+    return JSON.parse(data.value);
+  } catch (e) { console.error("apiGet failed", key, e); return null; }
+}
+async function apiSet(key, value) {
+  try {
+    await fetch(CONFIG.API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "set", key, value: JSON.stringify(value) }),
+    });
+    try { Object.keys(localStorage).filter((k) => k.indexOf("shiftB:") === 0).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
+    return true;
+  } catch (e) { console.error("apiSet failed", key, e); return false; }
+}
+async function apiList(prefix) {
+  try {
+    const res = await fetch(`${CONFIG.API_URL}?action=list&prefix=${encodeURIComponent(prefix)}`);
+    const data = await res.json();
+    return (data && data.keys) || [];
+  } catch (e) { console.error("apiList failed", prefix, e); return []; }
+}
+async function apiListValues(prefix) {
+  try {
+    const res = await fetch(`${CONFIG.API_URL}?action=listValues&prefix=${encodeURIComponent(prefix)}`);
+    const data = await res.json();
+    const out = {};
+    for (const item of (data && data.items) || []) {
+      if (item.value == null || item.value === "") continue;
+      try { out[item.key] = JSON.parse(item.value); } catch (e) { /* skip malformed */ }
+    }
+    return out;
+  } catch (e) { console.error("apiListValues failed", prefix, e); return {}; }
+}
+// まとめて1回で取得(Code.gsのgetMany)。未対応なら並列の個別取得に切り替える
+async function apiBatch(keys, prefixes) {
+  try {
+    const res = await fetch(`${CONFIG.API_URL}?action=getMany&keys=${encodeURIComponent(JSON.stringify(keys))}&prefixes=${encodeURIComponent(JSON.stringify(prefixes))}`);
+    const data = await res.json();
+    if (data && !data.error && data.values) {
+      const values = {}, lists = {};
+      for (const k in data.values) { try { values[k] = JSON.parse(data.values[k]); } catch (e) {} }
+      for (const pf in data.lists || {}) {
+        lists[pf] = {};
+        for (const it of data.lists[pf]) { try { lists[pf][it.key] = JSON.parse(it.value); } catch (e) {} }
+      }
+      return { values, lists };
+    }
+  } catch (e) { console.error("getMany failed, fallback", e); }
+  const values = {}, lists = {};
+  await Promise.all([
+    ...keys.map(async (k) => { const v = await apiGet(k); if (v != null) values[k] = v; }),
+    ...prefixes.map(async (pf) => { lists[pf] = await apiListValues(pf); }),
+  ]);
+  return { values, lists };
+}
+function readCacheB(k) { try { const t = localStorage.getItem("shiftB:" + k); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+function writeCacheB(k, b) { try { localStorage.setItem("shiftB:" + k, JSON.stringify(b)); } catch (e) {} }
+async function apiAction(payload) {
+  try {
+    const res = await fetch(CONFIG.API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload),
+    });
+    return await res.json();
+  } catch (e) { console.error("apiAction failed", payload, e); return { error: String(e) }; }
+}
 
-setInterval(() => {
-  const t = ymd();
-  if (t !== state.today) { state.today = t; subscribeOrders(); }
-  state.tick++;
-  if (state.view === "board") render();
-}, 20000);
-window.addEventListener("online", () => render());
-window.addEventListener("offline", () => render());
+// ---- app state ----
+const state = {
+  cursor: (() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), 1); })(),
+  route: readRoute(),
+  tab: readRoute() === "admin" ? "admin" : "input",
+  loading: true,
+  saving: false,
+  flash: "",
+  adminAuthed: sessionStorage.getItem("adminAuthed") === "1",
+  adminPasswordValue: null, // fetched from backend; null = not yet loaded
+  showForgotPassword: false,
+  forgotStep: "request", // "request" | "verify"
+  forgotFlash: "",
+  showAdminPasswordChange: false,
+  staffAuthed: sessionStorage.getItem("staffAuthed") === "1",
+  staffName: sessionStorage.getItem("staffAuthedName") || "",
+  showPasswordChange: false,
+  submitSuccess: false,
+  holidays: [],
+  unlockedDates: [],
+  dateOverrides: {}, // dateKey -> custom slots array for that single day
+  slotsSnapshot: null, // { weekday, weekend } frozen at the moment this month's shifts were confirmed
+  editingDateSlots: null, // dateKey currently being edited, or null
+  editingSlotsList: [],
+  weekdaySlots: DEFAULT_WEEKDAY_SLOTS,
+  holidaySlots: DEFAULT_HOLIDAY_SLOTS,
+  holidayEndSlots: DEFAULT_HOLIDAY_END_SLOTS,
+  mySubmission: {},
+  allSubmissions: {},
+  staffDirectory: [], // [{name, wage, password}]
+  confirmed: {},
+  myRecord: null, // { rows, hoursTotal, wageTotal, lateCount }
+  myRecordLoading: false,
+  myRecordOffset: 0, // 0=今月, 1=先月, 2=2か月前, 3=3か月前
+  myRecordError: false,
+  dayOv: {}, // 日ごとの予算の変更 { 'YYYY-MM-DD': 金額 }
+  bdOpen: false,
+};
 
-// ---------------- 売切・商品 ----------------
-const activeProducts = () => state.products.filter((p) => !p.archived).sort((a, b) => (a.sort || 0) - (b.sort || 0) || String(a.name).localeCompare(String(b.name), "ja"));
-const isSold = (p) => p.soldOutDate === state.today; // 売切は当日だけ有効 = 翌日に自動で解除
-function categories() { const s = []; activeProducts().forEach((p) => { if (p.category && !s.includes(p.category)) s.push(p.category); }); return s; }
+// ---- 日本の祝日を自動計算 ----
+const _holidayCache = {};
+function nthMonday(year, month, n) {
+  const d = new Date(year, month - 1, 1);
+  let count = 0;
+  while (true) {
+    if (d.getDay() === 1) { count++; if (count === n) return new Date(d); }
+    d.setDate(d.getDate() + 1);
+  }
+}
+function vernalEquinox(year) {
+  return Math.floor(20.8431 + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+}
+function autumnalEquinox(year) {
+  return Math.floor(23.2488 + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+}
+function getJapanHolidays(year) {
+  if (_holidayCache[year]) return _holidayCache[year];
+  const list = []; // { date: Date, name: string }
+  const add = (m, d, name) => list.push({ date: new Date(year, m - 1, d), name });
+  add(1, 1, "元日");
+  list.push({ date: nthMonday(year, 1, 2), name: "成人の日" });
+  add(2, 11, "建国記念の日");
+  add(2, 23, "天皇誕生日");
+  add(3, vernalEquinox(year), "春分の日");
+  add(4, 29, "昭和の日");
+  add(5, 3, "憲法記念日");
+  add(5, 4, "みどりの日");
+  add(5, 5, "こどもの日");
+  list.push({ date: nthMonday(year, 7, 3), name: "海の日" });
+  add(8, 11, "山の日");
+  list.push({ date: nthMonday(year, 9, 3), name: "敬老の日" });
+  add(9, autumnalEquinox(year), "秋分の日");
+  list.push({ date: nthMonday(year, 10, 2), name: "スポーツの日" });
+  add(11, 3, "文化の日");
+  add(11, 23, "勤労感謝の日");
 
-// ---------------- 画面描画 ----------------
-function syncChips() {
-  const pend = state.orders.filter((o) => o._pending).length + state.products.filter((p) => p._pending).length;
-  const parts = [];
-  if (Store.mode === "local") parts.push(`<span class="chip test">試験モード(この端末だけ)</span>`);
-  if (!Store.isOnline()) parts.push(`<span class="chip off">📶 オフライン</span>`);
-  if (pend > 0) parts.push(`<span class="chip pend">未送信 ${pend}件</span>`);
-  if (!parts.length) parts.push(`<span class="chip ok">● 同期OK</span>`);
-  return parts.join(" ");
+  const byKey = {};
+  for (const h of list) byKey[dateKey(h.date)] = h.name;
+
+  // 振替休日: 日曜の祝日の次の平日(まだ祝日でない日)を休日にする
+  for (const h of [...list]) {
+    if (h.date.getDay() === 0) {
+      let sub = new Date(h.date);
+      do { sub.setDate(sub.getDate() + 1); } while (byKey[dateKey(sub)]);
+      byKey[dateKey(sub)] = "振替休日";
+    }
+  }
+  // 国民の休日: 祝日と祝日に挟まれた平日(日曜でない)も休日にする
+  const sortedKeys = Object.keys(byKey).sort();
+  for (const k of sortedKeys) {
+    const d = new Date(k + "T00:00:00");
+    const next = new Date(d); next.setDate(next.getDate() + 2);
+    const between = new Date(d); between.setDate(between.getDate() + 1);
+    if (between.getDay() !== 0 && !byKey[dateKey(between)] && byKey[dateKey(next)]) {
+      byKey[dateKey(between)] = "国民の休日";
+    }
+  }
+  _holidayCache[year] = byKey;
+  return byKey;
+}
+function isPublicHoliday(d) {
+  return !!getJapanHolidays(d.getFullYear())[dateKey(d)];
+}
+function publicHolidayName(d) {
+  return getJapanHolidays(d.getFullYear())[dateKey(d)] || "";
+}
+
+function isAutoNonWorking(d) {
+  const dow = d.getDay();
+  return dow === 0 || dow === 6 || isPublicHoliday(d);
+}
+function isNonWorkingDay(d) {
+  return isAutoNonWorking(d) || state.holidays.includes(dateKey(d));
+}
+function pickSlots(category, snapshot, liveCfg) {
+  // category: 'weekday' | 'holiday' | 'holidayEnd'
+  const legacyKey = category === "holiday" ? "saturday" : category === "holidayEnd" ? "sundayHoliday" : null;
+  if (snapshot) {
+    if (snapshot[category] && snapshot[category].length) return snapshot[category];
+    if (legacyKey && snapshot[legacyKey] && snapshot[legacyKey].length) return snapshot[legacyKey];
+    if (category !== "weekday" && snapshot.weekend && snapshot.weekend.length) return snapshot.weekend;
+  }
+  if (liveCfg) {
+    if (liveCfg[category] && liveCfg[category].length) return liveCfg[category];
+    if (legacyKey && liveCfg[legacyKey] && liveCfg[legacyKey].length) return liveCfg[legacyKey];
+    if (category !== "weekday" && liveCfg.weekend && liveCfg.weekend.length) return liveCfg.weekend;
+  }
+  if (category === "weekday") return DEFAULT_WEEKDAY_SLOTS;
+  if (category === "holiday") return DEFAULT_HOLIDAY_SLOTS;
+  return DEFAULT_HOLIDAY_END_SLOTS;
+}
+
+// ---- 月ごとのシフト時間設定 ----
+// 優先順位: その月の設定(slotsConfig:YYYY-MM) → 確定時に固定された時間 → 前の月の設定(さかのぼる) → 旧・共通設定 → 初期値
+let _allCfgCache = null;
+async function resolveSlotsFor(mKey, cfgM, monthlyMap) {
+  const own = monthlyMap && monthlyMap["slotsConfig:" + mKey];
+  if (own) return own;
+  if (cfgM && cfgM.slotsSnapshot) return cfgM.slotsSnapshot;
+  let [y, m] = mKey.split("-").map(Number);
+  for (let i = 0; i < 24; i++) {
+    m--; if (m === 0) { m = 12; y--; }
+    const k = `${y}-${String(m).padStart(2, "0")}`;
+    if (monthlyMap && monthlyMap["slotsConfig:" + k]) return monthlyMap["slotsConfig:" + k];
+    if (!_allCfgCache) _allCfgCache = apiListValues("config:");
+    const all = await _allCfgCache;
+    const c = all["config:" + k];
+    if (c && c.slotsSnapshot) return c.slotsSnapshot;
+  }
+  return null;
+}
+
+function isWeekendType(d) { return isNonWorkingDay(d); }
+function dayCategory(d) {
+  if (!isNonWorkingDay(d)) return "weekday";
+  const next = new Date(d);
+  next.setDate(next.getDate() + 1);
+  const nextNonWorking = isAutoNonWorking(next) || state.holidays.includes(dateKey(next));
+  return nextNonWorking ? "holiday" : "holidayEnd";
+}
+function slotsForDate(d) {
+  const override = state.dateOverrides[dateKey(d)];
+  if (override && override.length) return override;
+  const cat = dayCategory(d);
+  if (cat === "holiday") return state.holidaySlots;
+  if (cat === "holidayEnd") return state.holidayEndSlots;
+  return state.weekdaySlots;
+}
+// ---- 月予算 → 日ごとの予算(自動配分) ----
+// 1人の日を1、2人以上が同時に入る日を1.5として月予算を按分する。確定シフトが未登録の日は、枠の想定人数で判定する。
+// ---- 日予算の係数 ----
+//  1日の労働人数(同時に入る最大人数): 1人=1倍、2人=1.5倍、3人以上=1.3倍
+//  シフト終了後(その日の最後のスタッフの予定終了時刻より後)に働いた時間は、その日の1時間あたり予算の0.8倍で計算する
+const LATE_BUDGET_MULT = 0.8;
+function weightForPeople(n) { return n <= 0 ? 0 : n === 1 ? 1 : n === 2 ? 1.5 : 1.3; }
+function dayBudgetItems(slots, dayConf) {
+  const hasConf = Object.values(dayConf || {}).some(Boolean);
+  const items = [];
+  for (const s of slots || []) {
+    const name = hasConf ? (dayConf || {})[s.id] : "slot:" + s.id;
+    if (!name) continue;
+    const st = hmToMinutes(s.start), en = hmToMinutes(s.end);
+    if (en > st) items.push({ name, st, en });
+  }
+  return items;
+}
+function dayBudgetPeople(slots, dayConf) {
+  const items = dayBudgetItems(slots, dayConf);
+  let max = 0;
+  for (const a of items) {
+    const names = new Set();
+    for (const b of items) if (b.st <= a.st && a.st < b.en) names.add(b.name);
+    if (names.size > max) max = names.size;
+  }
+  return max;
+}
+function dayBudgetWeight(slots, dayConf) { return weightForPeople(dayBudgetPeople(slots, dayConf)); }
+function dayPlannedHours(slots, dayConf) {
+  // その日の予定労働時間(確定シフトの合計。確定前の日は枠の合計)
+  const hasConf = Object.values(dayConf || {}).some(Boolean);
+  let h = 0;
+  for (const s of slots || []) {
+    if (hasConf && !(dayConf || {})[s.id]) continue;
+    h += Math.max(0, hmToMinutes(s.end) - hmToMinutes(s.start)) / 60;
+  }
+  return Math.round(h * 100) / 100;
+}
+function monthBudgetDays() {
+  // 日予算 = 予算単価 × その日の予定労働時間。労働人数が 1人=1倍 / 2人=1.5倍 / 3人以上=1.3倍。
+  // 月予算 ＝ Σ(日予算) となるように予算単価を決める。シフト終了後に延長した時間は、定時報告で単価0.8倍として加わる
+  const dates = daysInMonth(state.cursor.getFullYear(), state.cursor.getMonth());
+  const mb = Number(state.monthBudget) || 0;
+  const rows = [];
+  let sum = 0;
+  for (const d of dates) {
+    const k = dateKey(d);
+    const slots = slotsForDate(d);
+    const dayConf = state.confirmed[k] || {};
+    const people = dayBudgetPeople(slots, dayConf);
+    const w = weightForPeople(people);
+    const h = dayPlannedHours(slots, dayConf);
+    rows.push({ d, k, people, w, h, late: 0 });
+    sum += w * h;
+  }
+  const base = mb > 0 && sum > 0 ? mb / sum : 0;
+  for (const r of rows) {
+    r.rate = base * r.w; r.budget = Math.round(r.rate * r.h);
+    // 日ごとに変更した予算: その日の日予算だけを置き換える(他の日の予算・単価は変えない)
+    const ov = (state.dayOv || {})[r.k];
+    if (ov !== undefined && ov !== null && ov !== "" && Number.isFinite(Number(ov))) { r.custom = true; r.auto = r.budget; r.budget = Math.round(Number(ov)); }
+  }
+  return { rows, sum, mb, base };
+}
+async function setDayBudget(dKey, value) {
+  const v = String(value == null ? "" : value).trim();
+  const next = { ...(state.dayOv || {}) };
+  if (v === "" || !Number.isFinite(Number(v)) || Number(v) < 0) delete next[dKey]; else next[dKey] = Math.round(Number(v));
+  state.dayOv = next;
+  state.saving = true; render();
+  await apiSet(`dayBudgetOverride:${monthKey(state.cursor)}`, next);
+  state.saving = false;
+  flash(next[dKey] !== undefined ? "この日の予算を変更しました（他の日は変わりません）" : "この日の予算を元（自動計算）に戻しました");
+}
+async function saveMonthBudget() {
+  const el = document.getElementById("monthBudgetInput");
+  state.monthBudget = Number(el && el.value) || 0;
+  await apiSet(`monthBudget:${monthKey(state.cursor)}`, state.monthBudget);
+  flash("月予算を保存しました");
+  render();
+}
+function availableStaffFor(dKey, slotId) {
+  const requested = new Set(
+    Object.entries(state.allSubmissions)
+      .filter(([, sub]) => {
+        const e = sub[dKey];
+        if (!e) return false;
+        return (e.slots || []).includes(slotId);
+      })
+      .map(([name]) => name)
+  );
+  const all = state.staffDirectory.map((s) => ({ name: s.name, requested: requested.has(s.name) }));
+  // 希望を出している人を先に、それ以外を後に
+  all.sort((a, b) => (b.requested - a.requested) || a.name.localeCompare(b.name, "ja"));
+  return all;
+}
+function wageOf(name, mKey) {
+  const entry = state.staffDirectory.find((s) => s.name === name);
+  if (!entry) return 0;
+  const targetMKey = mKey || monthKey(state.cursor);
+  if (Array.isArray(entry.wageHistory) && entry.wageHistory.length) {
+    const applicable = entry.wageHistory.filter((h) => h.from <= targetMKey).sort((a, b) => a.from.localeCompare(b.from));
+    if (applicable.length) return Number(applicable[applicable.length - 1].wage) || 0;
+  }
+  return Number(entry.wage) || 0;
+}
+function dailyCost(d) {
+  const dKey = dateKey(d);
+  const conf = state.confirmed[dKey] || {};
+  const slots = slotsForDate(d);
+  const mKey = monthKey(d);
+  let total = 0;
+  for (const s of slots) {
+    const name = conf[s.id];
+    if (name) total += slotHours(s) * wageOf(name, mKey);
+  }
+  return total;
+}
+function normalizeStaffDirectory(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) =>
+    typeof item === "string"
+      ? { name: item, wage: 0, password: "", wageHistory: [] }
+      : { name: item.name, wage: Number(item.wage) || 0, password: item.password || "", insurance: !!item.insurance, wageHistory: Array.isArray(item.wageHistory) ? item.wageHistory : [] }
+  );
+}
+
+async function loadStaffDirectory() {
+  const list = await apiGet(`staffList`);
+  state.staffDirectory = normalizeStaffDirectory(list);
+}
+
+let _monthLoadSeq = 0;
+async function applyMonthBatch(b, mKey) {
+  const v = b.values || {}, l = b.lists || {};
+  const monthlySlots = l["slotsConfig:"] || {};
+  const cfg = v["config:" + mKey] || null;
+  state.monthBudget = Number(v["monthBudget:" + mKey]) || 0;
+  state.dayOv = v["dayBudgetOverride:" + mKey] || {};
+  state.staffDirectory = normalizeStaffDirectory(v["staffList"] || null);
+  if (v["adminPassword"] != null) state.adminPasswordValue = v["adminPassword"];
+  const subValues = l[`submission:${mKey}:`] || {};
+  let subs = {};
+  for (const key in subValues) {
+    const name = key.split(":").slice(2).join(":");
+    subs[name] = subValues[key];
+  }
+  state.holidays = (cfg && cfg.holidays) || [];
+  state.unlockedDates = (cfg && cfg.unlockedDates) || [];
+  state.dateOverrides = (cfg && cfg.dateOverrides) || {};
+  state.slotsOwn = !!monthlySlots["slotsConfig:" + mKey];
+  state.slotsSnapshot = await resolveSlotsFor(mKey, cfg, monthlySlots);
+  const slotsCfg = v["slotsConfig"] || null;
+  state.weekdaySlots = pickSlots("weekday", state.slotsSnapshot, slotsCfg);
+  state.holidaySlots = pickSlots("holiday", state.slotsSnapshot, slotsCfg);
+  state.holidayEndSlots = pickSlots("holidayEnd", state.slotsSnapshot, slotsCfg);
+  state.confirmed = v["confirmed:" + mKey] || {};
+  // クローズ報告の最終結果(売上・予算・達成可否)を日ごとに
+  const finals = {};
+  const reps = l[`teijiReport:${mKey}-`] || {};
+  const phMonth = punchHoursByDate(l[`punch:${mKey}`] || {});
+  for (const k in reps) {
+    if (!k.endsWith(":close")) continue;
+    const r = reps[k];
+    if (r && r.final && Number(r.final.budget) > 0) {
+      const dk = k.split(":")[1];
+      const j = judgeFinal(r.final, phMonth[dk]);
+      finals[dk] = { ...r.final, achieved: j.ok, punchHours: j.hours, byPunch: j.byPunch };
+    }
+  }
+  state.closeFinals = finals;
+  state.allSubmissions = subs;
+  state.mySubmission = state.staffName && subs[state.staffName] ? subs[state.staffName] : {};
+}
+async function loadMonthData() {
+  const mKey = monthKey(state.cursor);
+  const seq = ++_monthLoadSeq;
+  const ck = "month:" + mKey;
+  // 前回の内容があれば先に表示(裏で最新に更新)
+  const cached = readCacheB(ck);
+  if (cached) {
+    try { await applyMonthBatch(cached, mKey); state.loading = false; render(); } catch (e) { state.loading = true; render(); }
+  } else { state.loading = true; render(); }
+  const b = await apiBatch(
+    [`config:${mKey}`, `slotsConfig`, `confirmed:${mKey}`, `staffList`, `monthBudget:${mKey}`, `dayBudgetOverride:${mKey}`, `adminPassword`],
+    [`submission:${mKey}:`, `slotsConfig:`, `teijiReport:${mKey}-`, `punch:${mKey}`]
+  );
+  if (seq !== _monthLoadSeq) return; // 月が切り替わった・再読込済み
+  writeCacheB(ck, { values: { ...b.values, adminPassword: undefined }, lists: b.lists });
+  if (state.saving) { state.loading = false; return; }
+  await applyMonthBatch(b, mKey);
+  state.loading = false;
+  render();
+}
+
+function timeLabel(d) { return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; }
+
+
+// 予算達成の集計: クローズ報告の final(売上・予算単価)と、打刻履歴の実労働時間で判定して月ごとに数える
+// 打刻履歴から「日付 → {名前: 実労働時間}」を作る
+function punchHoursByDate(punchValues) {
+  const out = {};
+  for (const key in (punchValues || {})) {
+    const parts = key.split(":");
+    if (parts.length < 3) continue;
+    const recs = punchValues[key];
+    if (!Array.isArray(recs) || !recs.length) continue;
+    const h = calcHoursForPunches(recs);
+    if (h <= 0) continue;
+    const d = parts[1], n = parts.slice(2).join(":");
+    (out[d] || (out[d] = {}))[n] = (out[d][n] || 0) + h;
+  }
+  return out;
+}
+// 予算達成の判定: 売上 ≧ 予算単価 × 打刻履歴の実労働時間(全員の合計)。その日の打刻が無い場合だけ、クローズ報告の記録で判定
+function judgeFinal(final, dayPunch) {
+  const H = dayPunch ? Object.values(dayPunch).reduce((a, b) => a + b, 0) : 0;
+  const unit = Number(final.budgetUnit) || 0;
+  if (H > 0 && unit > 0) return { ok: Number(final.sales) >= unit * H, hours: H, byPunch: true };
+  return { ok: !!final.achieved, hours: Number(final.hours) || 0, byPunch: false };
+}
+function computeBudgetStats(values, punchValues) {
+  const byStaff = {};
+  const ph = punchHoursByDate(punchValues);
+  let achieved = 0, total = 0;
+  for (const key in values) {
+    if (!key.endsWith(":close")) continue;
+    const r = values[key];
+    if (!r || !r.final || !(Number(r.final.budget) > 0)) continue;
+    total++;
+    const dayP = ph[key.split(":")[1]];
+    const ok = judgeFinal(r.final, dayP).ok;
+    if (ok) achieved++;
+    const names = new Set(dayP ? Object.keys(dayP) : (r.staffHours || []).filter((s) => s.name && Number(s.hours) > 0).map((s) => s.name));
+    names.forEach((n) => { const o = byStaff[n] || (byStaff[n] = { achieved: 0, worked: 0 }); o.worked++; if (ok) o.achieved++; });
+  }
+  return { byStaff, achieved, total };
+}
+
+// ---- 臨時休業日（予約サイトの「明日を臨時休業にする」で登録した日）は、遅刻を数えない ----
+const YOYAKU_URL = "https://script.google.com/macros/s/AKfycbzkxyY8RxTDBH5wbsJjC6eJI_NFVODsOh_0PVxSj5Jy8GYCpmD8Rj2CP6FzATiQJmtMTA/exec";
+let _closedSet = null, _closedAt = 0;
+async function getClosedDates() {
+  if (_closedSet && Date.now() - _closedAt < 300000) return _closedSet;
+  try {
+    const r = await fetch(YOYAKU_URL + "?action=config");
+    const j = await r.json();
+    _closedSet = new Set(Array.isArray(j.closedDates) ? j.closedDates : []); _closedAt = Date.now();
+  } catch (e) { _closedSet = _closedSet || new Set(); }
+  return _closedSet;
+}
+
+async function loadMyRecord() {
+  if (!state.staffName) return;
+  state.myRecordLoading = true;
+  state.myRecordError = false;
+  render();
+
+  try {
+    const realNow = new Date();
+    const now = new Date(realNow.getFullYear(), realNow.getMonth() - (state.myRecordOffset || 0), 1);
+    const mKey = monthKey(now);
+    const mb = await apiBatch(
+      [`config:${mKey}`, `slotsConfig`, `confirmed:${mKey}`, `payrollBonus:${mKey}`, "bonusPlans"],
+      [`slotsConfig:`, `teijiReport:${mKey}-`, `punch:${mKey}`]
+    );
+    const cfg = mb.values[`config:${mKey}`] || null, slotsCfg = mb.values["slotsConfig"] || null;
+    const conf = mb.values[`confirmed:${mKey}`] || null, bonuses = mb.values[`payrollBonus:${mKey}`] || null;
+    const monthlyMap = mb.lists["slotsConfig:"] || {};
+    let budgetStats = { byStaff: {}, achieved: 0, total: 0 };
+    try { budgetStats = computeBudgetStats(mb.lists[`teijiReport:${mKey}-`] || {}, mb.lists[`punch:${mKey}`] || {}); } catch (e) {}
+    const myPlans = (Array.isArray(mb.values["bonusPlans"]) ? mb.values["bonusPlans"] : []).filter((pl) => pl.name === state.staffName);
+    const planShare = myPlans.reduce((a, pl) => a + bonusShare(pl, mKey), 0);
+    const myBonus = ((bonuses && Number(bonuses[state.staffName])) || 0) + planShare;
+    const holidays = (cfg && cfg.holidays) || [];
+    const dateOverridesM = (cfg && cfg.dateOverrides) || {};
+    const snap = await resolveSlotsFor(mKey, cfg, monthlyMap);
+    const weekdaySlotsM = pickSlots("weekday", snap, slotsCfg);
+    const holidaySlotsM = pickSlots("holiday", snap, slotsCfg);
+    const holidayEndSlotsM = pickSlots("holidayEnd", snap, slotsCfg);
+    const confirmedM = conf || {};
+    const myWage = wageOf(state.staffName, mKey);
+
+    function isNonWorkingM(d, dKey) {
+      const dow = d.getDay();
+      return dow === 0 || dow === 6 || isPublicHoliday(d) || holidays.includes(dKey);
+    }
+    function slotsForDateM(d, dKey) {
+      const override = dateOverridesM[dKey];
+      if (override && override.length) return override;
+      if (!isNonWorkingM(d, dKey)) return weekdaySlotsM;
+      const next = new Date(d); next.setDate(next.getDate() + 1);
+      const nextDKey = dateKey(next);
+      return isNonWorkingM(next, nextDKey) ? holidaySlotsM : holidayEndSlotsM;
+    }
+
+    const closedDays = await getClosedDates();
+    const dates = daysInMonth(now.getFullYear(), now.getMonth());
+    const rows = [];
+    let hoursTotal = 0, lateCount = 0;
+    let confirmedFirstHalf = 0, confirmedSecondHalf = 0;
+
+    for (const d of dates) {
+      const dKey = dateKey(d);
+      const dayConf = confirmedM[dKey] || {};
+      const slots = slotsForDateM(d, dKey);
+      const isConfirmedToday = slots.some((s) => dayConf[s.id] === state.staffName);
+      if (isConfirmedToday) {
+        if (d.getDate() <= 15) confirmedFirstHalf++;
+        else confirmedSecondHalf++;
+      }
+    }
+    const confirmedTotal = confirmedFirstHalf + confirmedSecondHalf;
+
+    const punchValues = mb.lists[`punch:${mKey}`] || {};
+    const recordsByDate = {};
+    for (const key in punchValues) {
+      const parts = key.split(":");
+      if (parts.length < 3) continue;
+      const dStr = parts[1];
+      const name = parts.slice(2).join(":");
+      if (name === state.staffName) recordsByDate[dStr] = punchValues[key];
+    }
+
+    for (const d of dates) {
+      if (d > realNow) continue;
+      const dKey = dateKey(d);
+      const records = recordsByDate[dKey];
+      if (!records || !records.length) continue;
+
+      const hours = calcHoursForPunches(records);
+      hoursTotal += hours;
+
+      const slots = slotsForDateM(d, dKey);
+      const dayConf = confirmedM[dKey] || {};
+      let scheduledStartMin = null;
+      for (const s of slots) {
+        if (dayConf[s.id] === state.staffName) {
+          const sm = hmToMinutes(s.start);
+          if (scheduledStartMin === null || sm < scheduledStartMin) scheduledStartMin = sm;
+        }
+      }
+      const inTime = firstInTime(records);
+      let isLate = false, lateMinutes = 0;
+      if (scheduledStartMin !== null && inTime) {
+        const actualMin = inTime.getHours() * 60 + inTime.getMinutes();
+        lateMinutes = actualMin - scheduledStartMin;
+        isLate = lateMinutes > CONFIG.LATE_GRACE_MINUTES && !closedDays.has(dKey);
+      }
+      if (isLate) lateCount++;
+
+      const inRecs = records.filter((r) => r.type === "in").sort((a, b) => new Date(a.time) - new Date(b.time));
+      const outRecs = records.filter((r) => r.type === "out").sort((a, b) => new Date(a.time) - new Date(b.time));
+      const inRec = inRecs.length ? inRecs[0] : null;
+      const outRec = outRecs.length ? outRecs[outRecs.length - 1] : null;
+
+      rows.push({
+        date: d,
+        dKey,
+        hours,
+        inLabel: inRec ? timeLabel(new Date(inRec.time)) : "-",
+        outLabel: outRec ? timeLabel(new Date(outRec.time)) : "-",
+        isLate,
+        lateMinutes,
+      });
+    }
+
+    state.myRecord = {
+      rows, hoursTotal, wageTotal: hoursTotal * myWage, lateCount,
+      confirmedTotal, confirmedFirstHalf, confirmedSecondHalf,
+      bonus: myBonus,
+      plans: myPlans.map((pl) => ({ total: Math.round(pl.total), startMonth: pl.startMonth, months: Math.max(1, Math.floor(Number(pl.months) || 1)), thisMonth: bonusShare(pl, mKey), idx: monthIndexOf(mKey, pl.startMonth) })),
+      monthLabel: `${now.getFullYear()}年${now.getMonth() + 1}月`,
+      offset: state.myRecordOffset || 0,
+      budget: { storeAchieved: budgetStats.achieved, storeTotal: budgetStats.total, mine: budgetStats.byStaff[state.staffName] || { achieved: 0, worked: 0 } },
+    };
+  } catch (err) {
+    console.error("loadMyRecord failed", err);
+    state.myRecordError = true;
+  } finally {
+    state.myRecordLoading = false;
+    render();
+  }
+  loadBudgetByMonth();
+}
+
+// 月ごとの予算達成回数(過去6か月＋今月)。定時報告のクローズ報告だけをまとめて1回で読む
+async function loadBudgetByMonth() {
+  if (state.budgetByMonth || state.budgetByMonthLoading) return;
+  state.budgetByMonthLoading = true;
+  try {
+    const b = await apiBatch([], ["teijiReport:", "punch:"]);
+    const all = b.lists["teijiReport:"] || {};
+    const allPunch = b.lists["punch:"] || {};
+    const per = {};
+    for (const k in all) {
+      if (!k.endsWith(":close")) continue;
+      const mk = k.split(":")[1].slice(0, 7);
+      (per[mk] || (per[mk] = {}))[k] = all[k];
+    }
+    const perP = {};
+    for (const k in allPunch) { const mk = (k.split(":")[1] || "").slice(0, 7); (perP[mk] || (perP[mk] = {}))[k] = allPunch[k]; }
+    const out = {};
+    for (const mk in per) out[mk] = computeBudgetStats(per[mk], perP[mk] || {});
+    state.budgetByMonth = out;
+  } catch (e) { state.budgetByMonth = {}; }
+  state.budgetByMonthLoading = false;
+  render();
+}
+
+function flash(msg) {
+  state.flash = msg;
+  render();
+  setTimeout(() => { state.flash = ""; render(); }, 1800);
+}
+
+async function saveDateConfig() {
+  await apiSet(`config:${monthKey(state.cursor)}`, { holidays: state.holidays, unlockedDates: state.unlockedDates, dateOverrides: state.dateOverrides, slotsSnapshot: state.slotsSnapshot });
+}
+async function toggleHoliday(dKey) {
+  state.holidays = state.holidays.includes(dKey) ? state.holidays.filter((h) => h !== dKey) : [...state.holidays, dKey];
+  render();
+  state.saving = true; render();
+  await saveDateConfig();
+  state.saving = false;
+  flash("設定を保存しました");
+}
+
+// ---- per-date shift time override ----
+function openDateSlotEditor(dKey) {
+  const d = new Date(dKey + "T00:00:00");
+  const existing = state.dateOverrides[dKey];
+  state.editingDateSlots = dKey;
+  state.editingSlotsList = existing && existing.length
+    ? existing.map((s) => ({ ...s }))
+    : slotsForDate(d).map((s) => ({ ...s }));
+  render();
+}
+function closeDateSlotEditor() {
+  state.editingDateSlots = null;
+  state.editingSlotsList = [];
+  render();
+}
+function addOverrideSlot() {
+  state.editingSlotsList = [...state.editingSlotsList, { id: uid(), label: "新しい枠", start: "09:00", end: "13:00" }];
+  render();
+}
+function removeOverrideSlot(id) {
+  state.editingSlotsList = state.editingSlotsList.filter((s) => s.id !== id);
+  render();
+}
+function updateOverrideSlotField(id, field, value) {
+  state.editingSlotsList = state.editingSlotsList.map((s) => (s.id === id ? { ...s, [field]: value } : s));
+}
+async function saveDateSlotOverride() {
+  const dKey = state.editingDateSlots;
+  state.dateOverrides = { ...state.dateOverrides, [dKey]: state.editingSlotsList };
+  state.saving = true; render();
+  await saveDateConfig();
+  state.saving = false;
+  state.editingDateSlots = null;
+  state.editingSlotsList = [];
+  flash("この日の時間を変更しました");
+}
+async function resetDateSlotOverride(dKey) {
+  const next = { ...state.dateOverrides };
+  delete next[dKey];
+  state.dateOverrides = next;
+  state.saving = true; render();
+  await saveDateConfig();
+  state.saving = false;
+  state.editingDateSlots = null;
+  state.editingSlotsList = [];
+  flash("通常の時間に戻しました");
+}
+async function toggleUnlock(dKey) {
+  state.unlockedDates = state.unlockedDates.includes(dKey) ? state.unlockedDates.filter((h) => h !== dKey) : [...state.unlockedDates, dKey];
+  render();
+  state.saving = true; render();
+  await saveDateConfig();
+  state.saving = false;
+  flash(state.unlockedDates.includes(dKey) ? "受付を再開しました" : "締切ロックに戻しました");
+}
+
+function toggleSlot(dKey, slotId) {
+  const cur = (state.mySubmission[dKey] && state.mySubmission[dKey].slots) || [];
+  const next = cur.includes(slotId) ? cur.filter((s) => s !== slotId) : [...cur, slotId];
+  state.mySubmission = { ...state.mySubmission, [dKey]: { slots: next } };
+  render();
+}
+
+async function submitMyShift() {
+  state.saving = true; render();
+  const mKey = monthKey(state.cursor);
+  await apiSet(`submission:${mKey}:${state.staffName}`, state.mySubmission);
+  state.allSubmissions = { ...state.allSubmissions, [state.staffName]: state.mySubmission };
+  state.saving = false;
+  state.submitSuccess = true;
+  render();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  setTimeout(() => { state.submitSuccess = false; render(); }, 4000);
+}
+
+function assign(dKey, field, name) {
+  state.confirmed = { ...state.confirmed, [dKey]: { ...state.confirmed[dKey], [field]: name || undefined } };
+  render();
+}
+async function saveConfirmed() {
+  state.saving = true; render();
+  state.slotsSnapshot = {
+    weekday: state.weekdaySlots.map((s) => ({ ...s })),
+    holiday: state.holidaySlots.map((s) => ({ ...s })),
+    holidayEnd: state.holidayEndSlots.map((s) => ({ ...s })),
+  };
+  await apiSet(`confirmed:${monthKey(state.cursor)}`, state.confirmed);
+  _allCfgCache = null;
+  await saveDateConfig();
+  state.saving = false;
+  flash("確定シフトを保存しました");
+}
+
+// ---- slot (shift time / headcount) editing ----
+async function saveSlotsConfig() {
+  state.saving = true; render();
+  const payload = { weekday: state.weekdaySlots, holiday: state.holidaySlots, holidayEnd: state.holidayEndSlots };
+  await apiSet(`slotsConfig:${monthKey(state.cursor)}`, payload);
+  _allCfgCache = null;
+  state.slotsOwn = true;
+  state.slotsSnapshot = payload;
+  state.saving = false;
+  flash(`${state.cursor.getMonth() + 1}月のシフト枠を保存しました（以降の月にも引き継がれます）`);
+}
+
+// ---- 新人枠の削除＋ワンオペへの一括統合(1回限りのメンテナンス用) ----
+async function removeNewbieSlotAndMigrate() {
+  const newbie = state.weekdaySlots.find((s) => s.label.includes("新人"));
+  if (!newbie) {
+    flash("「新人」という名前の平日枠が見つかりませんでした");
+    return;
+  }
+  const targetId = "w1";
+  if (!state.weekdaySlots.some((s) => s.id === targetId)) {
+    flash("ワンオペ枠(w1)が見つからないため中止しました");
+    return;
+  }
+  if (!confirm(`「${newbie.label}」枠を削除し、これまでの希望シフト・確定シフトを全てワンオペ枠に統合します。元に戻せません。よろしいですか？`)) return;
+
+  const newbieId = newbie.id;
+  state.saving = true; render();
+
+  // ① 希望シフト(submission)を全期間スキャンして移行
+  const subValues = await apiListValues("submission:");
+  let subUpdated = 0;
+  for (const key in subValues) {
+    const data = subValues[key];
+    let changed = false;
+    for (const dKey in data) {
+      const entry = data[dKey];
+      if (entry && Array.isArray(entry.slots) && entry.slots.includes(newbieId)) {
+        const next = entry.slots.filter((id) => id !== newbieId);
+        if (!next.includes(targetId)) next.push(targetId);
+        entry.slots = next;
+        changed = true;
+      }
+    }
+    if (changed) { await apiSet(key, data); subUpdated++; }
+  }
+
+  // ② 確定シフト(confirmed)を全期間スキャンして移行
+  const confValues = await apiListValues("confirmed:");
+  let confUpdated = 0;
+  for (const key in confValues) {
+    const data = confValues[key];
+    let changed = false;
+    for (const dKey in data) {
+      const dayConf = data[dKey];
+      if (dayConf && Object.prototype.hasOwnProperty.call(dayConf, newbieId)) {
+        dayConf[targetId] = dayConf[newbieId];
+        delete dayConf[newbieId];
+        changed = true;
+      }
+    }
+    if (changed) { await apiSet(key, data); confUpdated++; }
+  }
+
+  // ③ 固定済みの月のスナップショット(config)からも新人枠を除去
+  const cfgValues = await apiListValues("config:");
+  let cfgUpdated = 0;
+  for (const key in cfgValues) {
+    const data = cfgValues[key];
+    if (data && data.slotsSnapshot && Array.isArray(data.slotsSnapshot.weekday)) {
+      const before = data.slotsSnapshot.weekday.length;
+      data.slotsSnapshot.weekday = data.slotsSnapshot.weekday.filter((s) => s.id !== newbieId);
+      if (data.slotsSnapshot.weekday.length !== before) { await apiSet(key, data); cfgUpdated++; }
+    }
+  }
+
+  // ④ 現在の平日枠設定から新人枠を削除して保存
+  state.weekdaySlots = state.weekdaySlots.filter((s) => s.id !== newbieId);
+  await apiSet(`slotsConfig`, { weekday: state.weekdaySlots, holiday: state.holidaySlots, holidayEnd: state.holidayEndSlots });
+
+  state.saving = false;
+  flash(`完了：希望シフト${subUpdated}件・確定シフト${confUpdated}件・固定設定${cfgUpdated}件を統合しました`);
+  await loadMonthData();
+}
+function stateKeyFor(type) {
+  if (type === "weekday") return "weekdaySlots";
+  if (type === "holiday") return "holidaySlots";
+  return "holidayEndSlots";
+}
+function addSlot(type) {
+  const key = stateKeyFor(type);
+  const newSlot = { id: uid(), label: "新しい枠", start: "09:00", end: "13:00" };
+  state[key] = [...state[key], newSlot];
+  render();
+}
+function removeSlot(type, id) {
+  const key = stateKeyFor(type);
+  state[key] = state[key].filter((s) => s.id !== id);
+  render();
+}
+function updateSlotField(type, id, field, value) {
+  const key = stateKeyFor(type);
+  state[key] = state[key].map((s) => (s.id === id ? { ...s, [field]: value } : s));
+}
+
+// ---- staff account management (admin) ----
+async function saveStaffDirectory() {
+  state.saving = true; render();
+  await apiSet(`staffList`, state.staffDirectory);
+  state.saving = false;
+  flash("スタッフ情報を保存しました");
+}
+function addStaff() {
+  state.staffDirectory = [...state.staffDirectory, { name: "", wage: 0, password: "" }];
+  render();
+}
+function removeStaff(name) {
+  state.staffDirectory = state.staffDirectory.filter((s) => s.name !== name);
+  render();
+}
+function updateStaffField(index, field, value) {
+  state.staffDirectory = state.staffDirectory.map((s, i) => (i === index ? { ...s, [field]: value } : s));
+}
+
+// ---- staff login (ID = name, password) ----
+async function staffLogin() {
+  const nameSel = document.getElementById("staffLoginName");
+  const pwInput = document.getElementById("staffLoginPassword");
+  const name = nameSel ? nameSel.value : "";
+  const pw = pwInput ? pwInput.value : "";
+  if (!name) { flash("お名前を選択してください"); return; }
+  const entry = state.staffDirectory.find((s) => s.name === name);
+  if (!entry || entry.password !== pw) {
+    flash("名前またはパスワードが違います");
+    return;
+  }
+  state.staffAuthed = true;
+  state.staffName = name;
+  sessionStorage.setItem("staffAuthed", "1");
+  sessionStorage.setItem("staffAuthedName", name);
+  loadMonthData();
+  loadMyRecord();
+}
+function staffLogout() {
+  state.staffAuthed = false;
+  state.staffName = "";
+  sessionStorage.removeItem("staffAuthed");
+  sessionStorage.removeItem("staffAuthedName");
+  render();
+}
+async function changeMyPassword() {
+  const cur = document.getElementById("curPasswordInput");
+  const next1 = document.getElementById("newPasswordInput");
+  const next2 = document.getElementById("newPasswordInput2");
+  const entry = state.staffDirectory.find((s) => s.name === state.staffName);
+  if (!entry || (cur ? cur.value : "") !== entry.password) { flash("現在のパスワードが違います"); return; }
+  if (!next1.value || next1.value !== next2.value) { flash("新しいパスワードが一致しません"); return; }
+  state.staffDirectory = state.staffDirectory.map((s) => (s.name === state.staffName ? { ...s, password: next1.value } : s));
+  state.saving = true; render();
+  await apiSet(`staffList`, state.staffDirectory);
+  state.saving = false;
+  state.showPasswordChange = false;
+  flash("パスワードを変更しました");
+}
+
+function changeMonth(delta) {
+  const nc = new Date(state.cursor.getFullYear(), state.cursor.getMonth() + delta, 1);
+  const min = new Date(new Date().getFullYear(), new Date().getMonth() - 6, 1);
+  if (nc < min) { flash("6か月より前のデータは退避済みのため表示できません"); return; }
+  state.cursor = nc;
+  loadMonthData();
+}
+
+function effectiveAdminPassword() {
+  return state.adminPasswordValue != null ? state.adminPasswordValue : CONFIG.ADMIN_PASSWORD;
+}
+
+async function adminLogin() {
+  const input = document.getElementById("adminPasswordInput");
+  const value = input ? input.value : "";
+  if (value === effectiveAdminPassword()) {
+    state.adminAuthed = true;
+    sessionStorage.setItem("adminAuthed", "1");
+    await loadStaffDirectory();
+    loadMonthData();
+  } else {
+    flash("パスワードが違います");
+  }
+}
+
+async function changeAdminPassword() {
+  const cur = document.getElementById("curAdminPasswordInput");
+  const pw1 = document.getElementById("newAdminPassword");
+  const pw2 = document.getElementById("newAdminPassword2");
+  if (!cur || cur.value !== effectiveAdminPassword()) { flash("現在のパスワードが違います"); return; }
+  if (!pw1.value || pw1.value !== pw2.value) { flash("新しいパスワードが一致しません"); return; }
+  state.saving = true; render();
+  await apiSet("adminPassword", pw1.value);
+  state.adminPasswordValue = pw1.value;
+  state.saving = false;
+  state.showAdminPasswordChange = false;
+  flash("管理者パスワードを変更しました");
+}
+
+async function requestResetCode() {
+  state.saving = true; render();
+  await apiAction({ action: "sendResetCode" });
+  state.saving = false;
+  state.forgotStep = "verify";
+  state.forgotFlash = "登録済みのメールアドレス宛にコードを送信しました";
+  render();
+}
+async function submitResetCode() {
+  const codeInput = document.getElementById("resetCodeInput");
+  const pw1 = document.getElementById("resetNewPassword");
+  const pw2 = document.getElementById("resetNewPassword2");
+  const code = codeInput ? codeInput.value.trim() : "";
+  if (!pw1.value || pw1.value !== pw2.value) {
+    state.forgotFlash = "新しいパスワードが一致しません";
+    render();
+    return;
+  }
+  state.saving = true; render();
+  const result = await apiAction({ action: "resetAdminPassword", code, newPassword: pw1.value });
+  state.saving = false;
+  if (result && result.ok) {
+    state.adminPasswordValue = pw1.value;
+    state.showForgotPassword = false;
+    state.forgotStep = "request";
+    state.forgotFlash = "";
+    flash("パスワードを再設定しました。新しいパスワードでログインしてください");
+    render();
+  } else {
+    const map = { bad_code: "コードが正しくありません", expired: "コードの有効期限が切れています", no_code: "先にコードを送信してください" };
+    state.forgotFlash = (result && map[result.error]) || "再設定に失敗しました";
+    render();
+  }
+}
+
+// ---- rendering ----
+function dateLabelHtml(d, weekend) {
+  const dow = d.getDay();
+  const color = dow === 0 ? "var(--rose)" : dow === 6 ? "var(--green)" : "var(--ink)";
+  const holName = publicHolidayName(d);
+  const cat = dayCategory(d);
+  let catBadge = "";
+  if (cat === "holidayEnd") catBadge = `<span class="badge badge-weekend">連休終了日</span>`;
+  else if (cat === "holiday") catBadge = `<span class="badge badge-weekend">休日</span>`;
+  return `<div class="date-label">
+    <span class="date-num" style="color:${color}">${d.getDate()}日</span>
+    <span class="date-dow" style="color:${color}">(${WEEKDAY_JP[dow]})</span>
+    ${holName ? `<span class="badge badge-weekend">${esc(holName)}</span>` : ""}
+    ${catBadge}
+  </div>`;
+}
+
+function renderInputTab() {
+  const dates = daysInMonth(state.cursor.getFullYear(), state.cursor.getMonth());
+  const periodA = dates.find((d) => d.getDate() === 1);
+  const periodB = dates.find((d) => d.getDate() === 16) || dates.find((d) => d.getDate() === 15);
+  const infoA = periodA && periodInfoFor(periodA);
+  const infoB = periodB && periodInfoFor(periodB);
+
+  let html = `<div class="welcome-row">
+    <span>ようこそ、${esc(state.staffName)} さん</span>
+    <span>
+      <button class="text-link" data-action="togglePasswordChange">パスワードを変更</button>
+      ・
+      <button class="text-link" data-action="staffLogout">ログアウト</button>
+    </span>
+  </div>`;
+
+  if (state.submitSuccess) {
+    html += `<div class="card" style="background:#2F6F4E;border-color:#2F6F4E;color:#fff;text-align:center;padding:20px">
+      <div style="font-size:32px">✅</div>
+      <div style="font-size:16px;font-weight:700;margin-top:6px">希望シフトを送信しました！</div>
+      <div style="font-size:12px;margin-top:4px;color:#DCE9E1">このまま画面を閉じても大丈夫です</div>
+    </div>`;
+  }
+
+  if (state.showPasswordChange) {
+    html += `<div class="card" style="margin-bottom:16px">
+      <div style="font-size:13px;font-weight:700;margin-bottom:8px">🔑 パスワード変更</div>
+      <label class="field-label">現在のパスワード</label>
+      <input type="password" id="curPasswordInput" />
+      <label class="field-label" style="margin-top:8px">新しいパスワード</label>
+      <input type="password" id="newPasswordInput" />
+      <label class="field-label" style="margin-top:8px">新しいパスワード（確認）</label>
+      <input type="password" id="newPasswordInput2" />
+      <button class="save-btn" data-action="changeMyPassword" style="margin-top:12px">変更する</button>
+    </div>`;
+  }
+
+  html += `
+    <div class="card" style="background:#FBF8F2;font-size:12px;color:var(--muted)">
+      ${infoA ? `<div>${isLocked(periodA) ? "🔒" : "📨"} 1〜15日分：提出期限 ${infoA.label}${isLocked(periodA) ? ` <span style="color:var(--rose)">（受付終了）</span>` : ""}</div>` : ""}
+      ${infoB ? `<div style="margin-top:4px">${isLocked(periodB) ? "🔒" : "📨"} 16日〜月末分：提出期限 ${infoB.label}${isLocked(periodB) ? ` <span style="color:var(--rose)">（受付終了）</span>` : ""}</div>` : ""}
+    </div>
+    <div class="grid" style="margin-top:16px">
+  `;
+
+  for (const d of dates) {
+    const dKey = dateKey(d);
+    const weekend = isWeekendType(d);
+    const entry = state.mySubmission[dKey];
+    const locked = effectiveLocked(d);
+    html += `<div class="card" style="${locked ? "opacity:.55" : ""}">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        ${dateLabelHtml(d, weekend)}
+        ${locked ? `<span class="badge badge-locked">🔒 受付終了</span>` : ""}
+      </div>`;
+    for (const s of slotsForDate(d)) {
+      const checked = ((entry && entry.slots) || []).includes(s.id);
+      html += `<button class="slot-btn ${checked ? "checked" : ""}" data-action="toggleSlot" data-date="${dKey}" data-slot="${s.id}" ${locked ? "disabled" : ""}>
+        <span>${esc(s.label)}（${s.start}〜${s.end}）</span><span>${checked ? "✓" : ""}</span>
+      </button>`;
+    }
+    html += `</div>`;
+  }
+  html += `</div>
+    <button class="submit-btn" style="${state.submitSuccess ? "background:#8AA99B" : ""}" data-action="submit" ${state.saving ? "disabled" : ""}>${state.saving ? "送信中…" : state.submitSuccess ? "✓ 送信済み（もう一度送信する）" : "📨 この内容で希望シフトを送信"}</button>`;
+  return html;
+}
+
+function slotEditorHtml(type, list, title) {
+  let rows = "";
+  for (const s of list) {
+    rows += `<div class="slot-editor-row">
+      <input type="text" value="${esc(s.label)}" data-action="slotLabel" data-type="${type}" data-id="${s.id}" placeholder="枠の名前" />
+      <input type="time" value="${s.start}" data-action="slotStart" data-type="${type}" data-id="${s.id}" />
+      〜
+      <input type="time" value="${s.end}" data-action="slotEnd" data-type="${type}" data-id="${s.id}" />
+      <button class="remove-btn" data-action="removeSlot" data-type="${type}" data-id="${s.id}">削除</button>
+    </div>`;
+  }
+  return `<div class="section-title">${title}</div>${rows}
+    <button class="add-btn" data-action="addSlot" data-type="${type}">＋ 枠を追加（人数を増やす）</button>`;
+}
+
+function staffEditorHtml() {
+  let rows = "";
+  state.staffDirectory.forEach((s, i) => {
+    rows += `<div class="staff-row">
+      <input type="text" value="${esc(s.name)}" data-action="staffName" data-index="${i}" placeholder="名前（ログインID）" />
+      <input type="text" value="${esc(s.password)}" data-action="staffPassword" data-index="${i}" placeholder="パスワード" />
+      <input type="number" value="${s.wage}" data-action="staffWage" data-index="${i}" placeholder="時給" min="0" step="10" />
+      <button class="remove-btn" data-action="removeStaff" data-name="${esc(s.name)}">削除</button>
+    </div>`;
+  });
+  return `<div class="card">
+    <div style="font-size:14px;font-weight:500;margin-bottom:4px">👥 スタッフアカウント・時給の設定</div>
+    <p style="font-size:12px;color:var(--muted2);margin:0 0 4px">名前がログインIDになります。パスワードはスタッフ側の画面でも変更できます。時給は打刻アプリの給与集計で使われます。</p>
+    ${rows}
+    <button class="add-btn" data-action="addStaff">＋ スタッフを追加</button>
+    <button class="save-btn" style="display:block;margin-top:12px" data-action="saveStaffDirectory">💾 スタッフ情報を保存</button>
+  </div>`;
+}
+
+function renderAdminTab() {
+  const dates = daysInMonth(state.cursor.getFullYear(), state.cursor.getMonth());
+
+  let html = `<div class="card">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <div style="font-size:14px;font-weight:500">🔑 管理者パスワード</div>
+      <button class="text-link" data-action="toggleAdminPasswordChange">${state.showAdminPasswordChange ? "閉じる" : "変更する"}</button>
+    </div>
+    ${state.showAdminPasswordChange ? `
+      <div style="margin-top:8px">
+        <label class="field-label">現在のパスワード</label>
+        <input type="password" id="curAdminPasswordInput" />
+        <label class="field-label" style="margin-top:8px">新しいパスワード</label>
+        <input type="password" id="newAdminPassword" />
+        <label class="field-label" style="margin-top:8px">新しいパスワード（確認）</label>
+        <input type="password" id="newAdminPassword2" />
+        <button class="save-btn" style="margin-top:12px" data-action="changeAdminPassword">変更する</button>
+      </div>
+    ` : ""}
+  </div>`;
+
+  const mbd = monthBudgetDays();
+  html += `<div class="card" style="margin-top:12px">
+    <div style="font-size:14px;font-weight:500;margin-bottom:8px">💰 月予算（${state.cursor.getMonth() + 1}月）</div>
+    <label class="field-label">月予算（円）</label>
+    <div style="display:flex;gap:8px;align-items:center">
+      <input type="number" id="monthBudgetInput" value="${state.monthBudget || ""}" placeholder="例：1500000" />
+      <button class="save-btn" style="white-space:nowrap" data-action="saveMonthBudget">保存</button>
+    </div>
+    <p style="font-size:12px;color:var(--muted2);margin:6px 0 0">日予算 ＝ 労働時間 × 1時間あたりの予算（予算単価）です。予算単価は、月予算が月の労働時間の合計にちょうど配分されるように自動で決まります。1日の労働人数が、1人なら1倍・2人なら1.5倍・3人以上なら1.3倍です。シフト終了後に延長した時間（定時報告で労働時間を増やした分）は、その日の単価の0.8倍で計算します（確定前の日は枠の想定人数・時間で計算）。定時報告の予算・予算達成の判定にも使われます。</p>
+    ${mbd.mb > 0 ? `<details ${state.bdOpen ? "open" : ""} ontoggle="state.bdOpen=this.open" style="margin-top:8px"><summary style="cursor:pointer;font-size:13px">日ごとの予算を見る・変更する（1人の日の単価 ${fmtYen(mbd.base)}/h）</summary>
+      <p style="font-size:12px;color:var(--muted2);margin:6px 0 0">「日予算」の欄に金額を入れると、その日だけ予算を変更できます。他の日の予算は調整されません。空欄にすると自動計算に戻ります。</p>
+      <table style="margin-top:6px"><thead><tr><th>日付</th><th>人数</th><th style="text-align:right">労働時間</th><th style="text-align:right">単価</th><th style="text-align:right">日予算（変更可）</th></tr></thead><tbody>${mbd.rows.map((r) => `<tr><td>${r.d.getMonth() + 1}/${r.d.getDate()}</td><td>${r.people >= 3 ? "3人以上(1.3)" : r.people === 2 ? "2人(1.5)" : r.people === 1 ? "1人(1)" : "-"}</td><td style="text-align:right">${r.h}h</td><td style="text-align:right">${r.w ? fmtYen(r.rate) : "-"}</td><td style="text-align:right;white-space:nowrap"><input type="number" min="0" step="1000" inputmode="numeric" style="width:96px;text-align:right${r.custom ? ";background:#FFF3E0;border-color:#F0B36B" : ""}" value="${r.custom ? r.budget : ""}" placeholder="${r.budget}" data-action="dayBudget" data-date="${r.k}" />${r.custom ? `<div style="font-size:10px;color:var(--orange)">変更中（自動 ${fmtYen(r.auto)}）</div>` : ""}</td></tr>`).join("")}</tbody></table></details>` : ""}
+  </div>`;
+
+  html += `<div class="card" style="margin-top:12px">
+    <div style="font-size:14px;font-weight:500;margin-bottom:8px">📊 今月の希望・確定回数（${state.cursor.getMonth() + 1}月）</div>
+    ${state.staffDirectory.length === 0 ? `<p style="font-size:12px;color:var(--muted2);margin:0">スタッフが登録されていません。</p>` : `
+      <table>
+        <thead><tr>
+          <th>名前</th>
+          <th class="num">希望(合計)</th><th class="num">確定(合計)</th>
+          <th class="num">前半 希望</th><th class="num">前半 確定</th>
+          <th class="num">後半 希望</th><th class="num">後半 確定</th>
+        </tr></thead>
+        <tbody>
+          ${state.staffDirectory.map((s) => {
+            const sub = state.allSubmissions[s.name] || {};
+            let requestedFirstHalf = 0, requestedSecondHalf = 0;
+            for (const dKey in sub) {
+              const entry = sub[dKey];
+              const count = (entry && entry.slots) ? entry.slots.length : 0;
+              if (!count) continue;
+              const dayNum = Number(dKey.split("-")[2]);
+              if (dayNum <= 15) requestedFirstHalf += count;
+              else requestedSecondHalf += count;
+            }
+            const requestedTotal = requestedFirstHalf + requestedSecondHalf;
+            let confirmedFirstHalf = 0, confirmedSecondHalf = 0;
+            for (const dKey in state.confirmed) {
+              const dayConf = state.confirmed[dKey];
+              const dayNum = Number(dKey.split("-")[2]);
+              for (const slotId in dayConf) {
+                if (dayConf[slotId] === s.name) {
+                  if (dayNum <= 15) confirmedFirstHalf++;
+                  else confirmedSecondHalf++;
+                }
+              }
+            }
+            const confirmedTotal = confirmedFirstHalf + confirmedSecondHalf;
+            return `<tr>
+              <td style="padding:4px 8px 4px 0">${esc(s.name)}</td>
+              <td class="num" style="font-weight:700">${requestedTotal}回</td><td class="num" style="font-weight:700">${confirmedTotal}回</td>
+              <td class="num">${requestedFirstHalf}回</td><td class="num">${confirmedFirstHalf}回</td>
+              <td class="num">${requestedSecondHalf}回</td><td class="num">${confirmedSecondHalf}回</td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table>
+    `}
+  </div>`;
+
+  html += `<div class="card" style="margin-top:12px">
+    <div style="font-size:14px;font-weight:500;margin-bottom:4px">🕐 シフト時間・人数の設定</div>
+    <p style="font-size:12px;color:var(--muted2);margin:0">枠を追加すると、その日の人数を増やせます。削除すると人数が減ります。</p>
+    <p style="font-size:12px;color:var(--muted2);margin:4px 0 0">「休日」＝連休の途中の日（土日祝が連続する場合、最終日より前）。「連休終了日」＝土日祝の連続が終わる最後の日（単独の土日なら日曜、土日月が休みなら月曜など）。</p>
+    <p style="font-size:13px;font-weight:700;color:var(--orange);margin:8px 0 0">📅 ${state.cursor.getFullYear()}年${state.cursor.getMonth() + 1}月の設定${state.slotsOwn ? "（この月専用の設定あり）" : "（この月専用の設定なし：前の月の時間を引き継いでいます）"}</p>
+    <p style="font-size:12px;color:var(--muted2);margin:4px 0 0">シフト時間は月ごとに設定します。変更して保存した月から、次に変更するまでの月へそのまま引き継がれます。過去の月には影響しません。</p>
+    ${slotEditorHtml("weekday", state.weekdaySlots, "平日")}
+    ${slotEditorHtml("holiday", state.holidaySlots, "休日")}
+    ${slotEditorHtml("holidayEnd", state.holidayEndSlots, "連休終了日")}
+    <button class="save-btn" style="display:block;margin-top:16px" data-action="saveSlotsConfig">💾 シフト時間・人数を保存</button>
+  </div>`;
+
+  if (state.weekdaySlots.some((s) => s.label.includes("新人"))) {
+    html += `<div class="card" style="margin-top:12px;background:#FBF8F2">
+      <div style="font-size:14px;font-weight:500;margin-bottom:4px">🧹 新人枠の削除・統合（1回限り）</div>
+      <p style="font-size:12px;color:var(--muted2);margin:0">「新人枠」を削除し、これまでに希望・確定されている新人枠の分をすべて「ワンオペ」枠に統合します。実行後は元に戻せません。</p>
+      <button class="remove-btn" style="margin-top:10px" data-action="removeNewbieSlotAndMigrate">新人枠を削除してワンオペに統合する</button>
+    </div>`;
+  }
+
+  html += `<div class="card" style="margin-top:12px">
+    <div style="font-size:14px;font-weight:500;margin-bottom:4px">⚠ 祝日の設定</div>
+    <p style="font-size:12px;color:var(--muted2);margin:0 0 8px">カレンダー上の祝日は自動で土日祝扱いになります（オレンジ色・クリック不可）。それ以外に臨時休業などで土日祝扱いにしたい日は、クリックで追加できます。</p>
+    <div>`;
+  for (const d of dates.filter((d) => d.getDay() !== 0 && d.getDay() !== 6)) {
+    const dKey = dateKey(d);
+    const holName = publicHolidayName(d);
+    if (holName) {
+      html += `<span class="holiday-chip active" style="cursor:default" title="${esc(holName)}">${d.getDate()}日</span>`;
+      continue;
+    }
+    const isHol = state.holidays.includes(dKey);
+    html += `<button class="holiday-chip ${isHol ? "active" : ""}" data-action="toggleHoliday" data-date="${dKey}">${d.getDate()}日</button>`;
+  }
+  html += `</div></div>`;
+
+  if (state.staffDirectory.length === 0) {
+    html += `<p style="font-size:14px;color:var(--muted2);margin:16px 0">まだスタッフが登録されていません。上の「スタッフアカウント」で追加してください。</p>`;
+  }
+
+  html += `<div style="margin-top:16px">`;
+  for (const d of dates) {
+    const dKey = dateKey(d);
+    const weekend = isWeekendType(d);
+    const conf = state.confirmed[dKey] || {};
+    const deadlinePassed = isLocked(d);
+    const unlocked = state.unlockedDates.includes(dKey);
+    const hasOverride = !!(state.dateOverrides[dKey] && state.dateOverrides[dKey].length);
+    html += `<div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px">
+        <div>${dateLabelHtml(d, weekend)}${hasOverride ? ` <span class="badge" style="background:var(--orange-bg);color:var(--orange)">時間変更中</span>` : ""}</div>
+        <button class="text-link" data-action="openDateSlotEditor" data-date="${dKey}">🕐 この日だけ時間を変更</button>
+      </div>`;
+    if (deadlinePassed) {
+      html += `<button class="holiday-chip ${unlocked ? "active" : ""}" data-action="toggleUnlock" data-date="${dKey}" style="margin:8px 0 0">
+        ${unlocked ? "🔓 受付延長中（クリックで締切に戻す）" : "🔒 締切済み（クリックで受付を再開）"}
+      </button>`;
+    }
+    if (state.editingDateSlots === dKey) {
+      let rows = "";
+      for (const s of state.editingSlotsList) {
+        rows += `<div class="slot-editor-row">
+          <input type="text" value="${esc(s.label)}" data-action="overrideSlotLabel" data-id="${s.id}" placeholder="枠の名前" />
+          <input type="time" value="${s.start}" data-action="overrideSlotStart" data-id="${s.id}" />
+          〜
+          <input type="time" value="${s.end}" data-action="overrideSlotEnd" data-id="${s.id}" />
+          <button class="remove-btn" data-action="removeOverrideSlot" data-id="${s.id}">削除</button>
+        </div>`;
+      }
+      html += `<div class="card" style="background:#FBF8F2;margin-top:12px">
+        <div style="font-size:13px;font-weight:700;margin-bottom:4px">🕐 ${d.getMonth() + 1}/${d.getDate()}だけの時間設定</div>
+        ${rows}
+        <button class="add-btn" data-action="addOverrideSlot">＋ 枠を追加</button>
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+          <button class="submit-btn" style="margin-top:0;flex:1" data-action="saveDateSlotOverride">保存する</button>
+          ${hasOverride ? `<button class="remove-btn" data-action="resetDateSlotOverride" data-date="${dKey}">通常の時間に戻す</button>` : ""}
+          <button class="remove-btn" data-action="closeDateSlotEditor">キャンセル</button>
+        </div>
+      </div>`;
+    }
+    html += `<div style="margin-top:12px">`;
+    for (const s of slotsForDate(d)) {
+      html += assignRowHtml(`${s.label}（${s.start}〜${s.end}）`, conf[s.id] || "", availableStaffFor(dKey, s.id), dKey, s.id);
+    }
+    const cost = dailyCost(d);
+    if (cost > 0) html += `<div class="cost-total">💰 この日の人件費：${fmtYen(cost)}</div>`;
+    html += `</div></div>`;
+  }
+  html += `</div>
+    <button class="save-btn" data-action="saveConfirmed">🔒 シフトを確定して保存</button>`;
+  return html;
+}
+
+function assignRowHtml(label, value, options, dKey, field) {
+  let opts = `<option value="">未定</option>`;
+  for (const o of options) {
+    const optLabel = o.requested ? `${o.name}（○希望あり）` : `${o.name}（希望なし）`;
+    opts += `<option value="${esc(o.name)}" ${value === o.name ? "selected" : ""}>${esc(optLabel)}</option>`;
+  }
+  return `<div class="assign-row">
+    <span class="assign-label">${esc(label)}</span>
+    <select data-action="assign" data-date="${dKey}" data-field="${field}">${opts}</select>
+  </div>`;
+}
+
+function renderMyRecordTab() {
+  if (state.myRecordLoading) {
+    return `<div class="center-msg">読み込み中…</div>`;
+  }
+  if (state.myRecordError || !state.myRecord) {
+    return `<div class="center-msg">
+      <p>読み込みに失敗しました</p>
+      <button class="submit-btn" style="margin-top:12px" data-action="retryMyRecord">再読み込み</button>
+    </div>`;
+  }
+  const rec = state.myRecord;
+  let rows = "";
+  for (const r of rec.rows) {
+    const dow = r.date.getDay();
+    rows += `<tr>
+      <td>${r.date.getDate()}日(${WEEKDAY_JP[dow]})</td>
+      <td>${r.inLabel}</td>
+      <td>${r.outLabel}</td>
+      <td>${r.hours.toFixed(1)}h</td>
+      <td>${r.isLate ? `<span style="color:var(--rose);font-weight:700">遅刻 ${r.lateMinutes}分</span>` : ""}</td>
+    </tr>`;
+  }
+  const offLabels = ["今月", "先月", "2か月前", "3か月前", "4か月前", "5か月前", "6か月前"];
+  const monthSwitch = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${offLabels.map((l, i) =>
+    `<button class="submit-btn" style="padding:6px 12px;font-size:12px;${(state.myRecordOffset || 0) === i ? "" : "background:transparent;color:var(--muted);border:1px solid var(--muted2)"}" data-action="setMyRecordMonth" data-offset="${i}">${l}</button>`).join("")}</div>`;
+  let bmRows = "";
+  for (let i = 0; i <= 6; i++) {
+    const dm = new Date(new Date().getFullYear(), new Date().getMonth() - i, 1);
+    const mk = monthKey(dm);
+    const st = (state.budgetByMonth || {})[mk] || { achieved: 0, total: 0, byStaff: {} };
+    const mine = st.byStaff[state.staffName] || { achieved: 0, worked: 0 };
+    bmRows += `<tr><td>${dm.getFullYear()}年${dm.getMonth() + 1}月</td><td style="text-align:right;font-weight:700">${mine.achieved}回<span style="font-weight:400;color:var(--muted)"> / ${mine.worked}日</span></td><td style="text-align:right">${st.achieved}回<span style="color:var(--muted)"> / ${st.total}日</span></td></tr>`;
+  }
+  const budgetMonthly = `<div class="card" style="margin-top:12px">
+      <div style="font-size:13px;font-weight:700;margin-bottom:8px">💰 月ごとの予算達成回数</div>
+      ${state.budgetByMonth ? `<table><thead><tr><th>月</th><th style="text-align:right">自分が入った日</th><th style="text-align:right">お店全体</th></tr></thead><tbody>${bmRows}</tbody></table>` : `<p style="font-size:12px;color:var(--muted2)">読み込み中…</p>`}
+    </div>`;
+  return `
+    ${monthSwitch}
+    <div class="card">
+      <div style="font-size:13px;font-weight:700;margin-bottom:8px">${esc(rec.monthLabel)}の記録（${esc(state.staffName)}）</div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap">
+        <div><div style="font-size:11px;color:var(--muted)">労働時間</div><div style="font-size:20px;font-weight:700">${rec.hoursTotal.toFixed(1)}h</div></div>
+        <div><div style="font-size:11px;color:var(--muted)">${rec.offset === 0 ? "現状の給与見込み" : "給与見込み"}</div><div style="font-size:20px;font-weight:700">${fmtYen(rec.wageTotal)}</div></div>
+        <div><div style="font-size:11px;color:var(--muted)">遅刻回数</div><div style="font-size:20px;font-weight:700">${rec.lateCount}回</div></div>
+        <div><div style="font-size:11px;color:var(--muted)">予算達成回数（お店全体）</div><div style="font-size:20px;font-weight:700">${rec.budget.storeAchieved}回<span style="font-size:12px;font-weight:400;color:var(--muted)"> / ${rec.budget.storeTotal}日</span></div></div>
+        <div><div style="font-size:11px;color:var(--muted)">自分が入った日の予算達成</div><div style="font-size:20px;font-weight:700">${rec.budget.mine.achieved}回<span style="font-size:12px;font-weight:400;color:var(--muted)"> / ${rec.budget.mine.worked}日</span></div></div>
+        ${rec.bonus > 0 ? `<div><div style="font-size:11px;color:var(--muted)">${rec.offset === 0 ? "今月" : "この月"}のボーナス</div><div style="font-size:20px;font-weight:700;color:var(--orange)">${fmtYen(rec.bonus)}</div></div>` : ""}
+      </div>
+      ${(rec.plans || []).map((pl) => {
+        const base = Math.floor(pl.total / pl.months), last = pl.total - base * (pl.months - 1);
+        const st = pl.idx < 0 ? "開始前" : pl.idx >= pl.months ? "支給完了" : `この月 ${fmtYen(pl.thisMonth)}（${pl.idx + 1}/${pl.months}回目）`;
+        return `<div style="margin-top:10px;padding:10px;border-radius:8px;background:#fff6e8;border:1px solid #f0d3a0;font-size:13px">
+          <div style="font-weight:700">🎁 賞与の分割支給　合計 ${fmtYen(pl.total)}</div>
+          <div style="color:var(--muted);margin-top:2px">${planMonthLabel(pl.startMonth, 0)}〜${planMonthLabel(pl.startMonth, pl.months - 1)}（${pl.months}か月）／毎月 ${fmtYen(base)}${last !== base ? `（最終月 ${fmtYen(last)}）` : ""}</div>
+          <div style="font-weight:700;color:var(--orange);margin-top:2px">${st}</div>
+        </div>`;
+      }).join("")}
+      <p style="font-size:11px;color:var(--muted2);margin-top:8px">給与見込みは、今月これまでの打刻から計算した時給ベースの概算です。実際の支給額とは異なる場合があります。</p>
+    </div>
+    ${budgetMonthly}
+    <div class="card" style="margin-top:12px">
+      <div style="font-size:13px;font-weight:700;margin-bottom:8px">打刻履歴</div>
+      <table>
+        <thead><tr><th>日付</th><th>出勤</th><th>退勤</th><th>時間</th><th>備考</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="5" style="text-align:center;color:var(--muted2)">この月の打刻記録はありません</td></tr>`}</tbody>
+      </table>
+    </div>
+  `;
+}
+
+function renderReportTab() {
+  const dates = daysInMonth(state.cursor.getFullYear(), state.cursor.getMonth());
+  let rows = "";
+  let monthTotal = 0;
+  const showCost = state.route === "admin"; // スタッフ画面では人件費を非表示
+  const mbd = monthBudgetDays();
+  const bRow = {}; mbd.rows.forEach((r) => { bRow[r.k] = r; });
+  const finals = state.closeFinals || {};
+  const fKeys = Object.keys(finals);
+  const fOk = fKeys.filter((k) => finals[k].achieved).length;
+  for (const d of dates) {
+    const dKey = dateKey(d);
+    const weekend = isWeekendType(d);
+    const conf = state.confirmed[dKey] || {};
+    const slots = slotsForDate(d);
+    const assignedAny = slots.some((s) => conf[s.id]);
+    const cost = dailyCost(d);
+    monthTotal += cost;
+    let cell = "";
+    if (!assignedAny) cell = `<span style="color:var(--rose)">未確定</span>`;
+    else cell = slots.filter((s) => conf[s.id]).map((s) => `<div>${esc(s.label)}（${s.start}〜${s.end}）：${esc(conf[s.id])}</div>`).join("");
+    const br = bRow[dKey];
+    const bcell = br && br.budget > 0 ? `<div>${fmtYen(br.budget)}</div><div style="font-size:10px;color:var(--muted)">${br.custom ? "予算変更あり" : `${br.h}h×${fmtYen(br.rate)}`}</div>` : "";
+    const fin = finals[dKey];
+    const fcell = fin ? `<div style="font-weight:700;color:${fin.achieved ? "var(--green, #2F6F4E)" : "var(--rose)"}">${fin.achieved ? "✅ 達成" : "❌ 未達"}</div><div style="font-size:10px;color:var(--muted)">売上 ${fmtYen(fin.sales)}</div><div style="font-size:10px;color:var(--muted)">${fin.byPunch ? `打刻 ${Math.round(fin.punchHours * 10) / 10}h` : "打刻なし(報告の時間)"}</div>` : "";
+    rows += `<tr><td>${dateLabelHtml(d, weekend)}</td><td>${cell}</td><td style="text-align:right">${bcell}</td><td style="text-align:center">${fcell}</td>${showCost ? `<td>${cost > 0 ? fmtYen(cost) : ""}</td>` : ""}</tr>`;
+  }
+  return `<div class="card">
+    <div style="font-size:14px;font-weight:700;margin-bottom:12px">👥 確定シフト一覧</div>
+    <div style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:rgba(47,111,78,.08);font-size:14px;font-weight:700">💰 今月の予算達成：${fOk}回 <span style="font-weight:400;font-size:12px;color:var(--muted)">／ クローズ報告 ${fKeys.length}日分（打刻履歴の実労働時間×予算単価を売上が上回った日）</span></div>
+    <table><thead><tr><th>日付</th><th>担当</th><th style="text-align:right">日予算</th><th>予算達成</th>${showCost ? "<th>人件費</th>" : ""}</tr></thead><tbody>${rows}</tbody></table>
+    ${mbd.mb > 0 ? `<p style="font-size:11px;color:var(--muted2);margin-top:8px">日予算 ＝ その日の予定労働時間 × 1時間あたりの予算（1人 ${fmtYen(mbd.base)}/h、2人 ${fmtYen(mbd.base * 1.5)}/h、3人以上 ${fmtYen(mbd.base * 1.3)}/h。シフト終了後の延長分は×0.8）</p>` : `<p style="font-size:11px;color:var(--muted2);margin-top:8px">月予算が未設定です</p>`}
+    ${showCost ? `<div class="grand-total">今月の人件費合計：${fmtYen(monthTotal)}</div>` : ""}
+  </div>`;
+}
+
+function renderStaffLoginGate() {
+  let options = `<option value="">選択してください</option>`;
+  for (const s of state.staffDirectory) options += `<option value="${esc(s.name)}">${esc(s.name)}</option>`;
+  return `
+    <header><div class="wrap header-row">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div class="logo-badge">📅</div>
+        <div><h1 class="disp">シフト管理板<span class="tag">シフト提出</span></h1></div>
+      </div>
+    </div></header>
+    <div class="wrap" style="padding-top:60px;max-width:360px">
+      <div class="card">
+        <div style="font-size:14px;font-weight:700;margin-bottom:12px">🔑 スタッフログイン</div>
+        <label class="field-label">お名前</label>
+        <select id="staffLoginName">${options}</select>
+        <label class="field-label" style="margin-top:8px">パスワード</label>
+        <input type="password" id="staffLoginPassword" />
+        <button class="submit-btn" style="width:100%;justify-content:center;margin-top:12px" data-action="staffLogin">ログイン</button>
+        ${state.flash ? `<div class="flash" style="margin-top:8px">${esc(state.flash)}</div>` : ""}
+        <p style="font-size:11px;color:var(--muted2);margin-top:12px">ID・パスワードが分からない場合は管理者にご確認ください。</p>
+      </div>
+    </div>
+  `;
 }
 
 function render() {
-  const root = $("app");
-  const v = state.view;
-  let html = "";
-  if (v === "board") html = viewBoard();
-  else if (v === "guests") html = viewGuests();
-  else if (v === "items") html = viewItems();
-  else if (v === "pay") html = viewPay();
-  else if (v === "history") html = viewHistory();
-  else if (v === "soldout") html = viewSoldout();
-  else if (v === "products") html = viewProducts();
-  else if (v === "settings") html = state.setOK ? viewSettings() : viewLock();
-  else if (v === "close" && window.viewClose) html = window.viewClose();
-  else if (v === "analysis" && window.viewAnalysis) html = window.viewAnalysis();
-  // 提供前ボード: 再描画しても横スクロール位置を保つ。操作していない時は、最も右(いちばん古い注文)が見えるようにする
-  const bcOld = root.querySelector(".board-cards");
-  const keepLeft = bcOld ? bcOld.scrollLeft : 0;
-  root.innerHTML = html;
-  const bc = root.querySelector(".board-cards");
-  if (bc) { boardScroll(bc, keepLeft); }
-}
-let lastAct = Date.now(), progScroll = false;
-["pointerdown", "touchstart", "wheel", "keydown"].forEach((ev) => document.addEventListener(ev, () => { lastAct = Date.now(); }, { passive: true, capture: true }));
-document.addEventListener("scroll", () => { if (!progScroll) lastAct = Date.now(); }, { passive: true, capture: true });
-function boardScroll(bc, keepLeft) {
-  progScroll = true;
-  if (Date.now() - lastAct > 6000) bc.scrollLeft = bc.scrollWidth; else bc.scrollLeft = keepLeft;
-  setTimeout(() => { progScroll = false; }, 50);
-}
-setInterval(() => {
-  if (state.view !== "board") return;
-  const bc = document.querySelector(".board-cards");
-  if (bc && bc.scrollWidth > bc.clientWidth + 2 && Date.now() - lastAct > 6000 && bc.scrollLeft < bc.scrollWidth - bc.clientWidth - 2) boardScroll(bc, 0);
-}, 2000);
+  const root = document.getElementById("root");
 
-function go(view) { if (view !== "settings") { state.setOK = false; state.pin = ""; } state.view = view; render(); }
-// ---- 設定のパスワード ----
-const SET_PIN_HASH = "48a85e327b158440fc52b0604058d7c6200759fd90244a1b1692fc6834bbe419";
-async function sha256hex(t) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, "0")).join(""); }
-function viewLock() {
-  const p = state.pin || "";
-  return `<div class="topbar"><button class="pill" onclick="go('board')">‹ 戻る</button><div class="title">設定</div><span style="width:70px"></span></div>
-    <div class="list-wrap"><div class="panel" style="max-width:360px;margin:30px auto;text-align:center">
-      <div style="font-weight:800;font-size:18px">パスワードを入力</div>
-      <div style="font-size:34px;letter-spacing:14px;margin:14px 0;min-height:44px;color:${state.pinBad ? "#c0392b" : "#222"}">${"●".repeat(p.length) || "　"}</div>
-      <div class="note" style="min-height:20px;color:#c0392b">${state.pinBad ? "パスワードが違います" : ""}</div>
-      <div class="calc-pad" style="margin-top:8px">
-        ${[7, 8, 9].map((n) => `<button onclick="pinKey('${n}')">${n}</button>`).join("")}<button onclick="pinKey('C')">C</button>
-        ${[4, 5, 6].map((n) => `<button onclick="pinKey('${n}')">${n}</button>`).join("")}<button onclick="pinKey('B')">⌫</button>
-        ${[1, 2, 3].map((n) => `<button onclick="pinKey('${n}')">${n}</button>`).join("")}<button onclick="pinKey('0')">0</button>
-      </div></div></div>`;
-}
-async function pinKey(k) {
-  let p = state.pin || ""; state.pinBad = false;
-  if (k === "C") p = ""; else if (k === "B") p = p.slice(0, -1); else if (p.length < 8) p += k;
-  state.pin = p; render();
-  if (p.length >= 4) {
-    let ok = false;
-    try { ok = (await sha256hex(p)) === SET_PIN_HASH; } catch (e) { ok = p === "0528"; }
-    if (ok) { state.setOK = true; state.pin = ""; render(); }
-    else if (p.length >= 8 || p.length === 4) { setTimeout(() => { if (state.pin === p && !state.setOK) { state.pinBad = p.length >= 4; if (p.length >= 4) { state.pin = ""; } render(); } }, 250); }
-  }
-}
-
-// ---- 提供前ボード ----
-function sandPending(pend) {
-  const kind = window.regKind || ((n) => { const p = state.products.find((x) => x.name === n); return p && p.category === "サンド" ? "sand" : ""; });
-  let n = 0; pend.forEach((o) => (o.items || []).forEach((it) => { if (kind(it.name) === "sand") n += it.qty; })); return n;
-}
-function countBar(pend) {
-  const kind = window.regKind || ((n) => { const p = state.products.find((x) => x.name === n); return p && p.category === "サンド" ? "sand" : ""; });
-  let sand = 0; const by = {};
-  pend.forEach((o) => (o.items || []).forEach((it) => { if (kind(it.name) === "sand") sand += it.qty; by[it.name] = (by[it.name] || 0) + it.qty; }));
-  const sel = activeProducts().filter((p) => p.showCount);
-  return `<div class="cntbar"><div class="cb sand"><span>サンド</span><b>${sand}</b></div>${sel.map((p) => `<div class="cb"><span>${esc(p.name)}</span><b>${by[p.name] || 0}</b></div>`).join("")}<div class="cb-note">提供前の数</div></div>`;
-}
-function viewBoard() {
-  const pend = state.orders.filter((o) => !o.voided && !o.servedAt).sort((a, b) => b.paidAt - a.paidAt); // 新しい→左、古い→右
-  const now = Date.now();
-  const cards = pend.map((o) => {
-    const el = Math.floor((now - o.paidAt) / 60000);
-    const tk = o.take === "all" ? "tk-all" : o.take === "part" ? "tk-part" : "";
-    return `<div class="ocard ${tk} ${el >= 20 ? "late" : ""}">
-      <div class="oh"><div class="no">${esc(o.no)}${tk ? (o.take === "all" ? '<span class="tkb">🥡 持ち帰り</span>' : '<span class="tkb part">🥡 一部</span>') : ""} ${o._pending ? '<span class="pending-dot">●未送信</span>' : ""}</div>
-        <div class="meta"><span>${hm(o.paidAt)} ／ ${o.guests}名</span><span>${el}分</span></div></div>
-      <div class="items">${(o.items || []).map((it) => `<div class="it ${it.to ? "tk" : ""}"><span class="nm2">${esc(it.name)}${o.take === "part" && it.to ? `<span class="tq">🥡 持ち帰り ${it.to}${it.to < it.qty ? "／店内 " + (it.qty - it.to) : ""}</span>` : ""}</span><span class="q">×${it.qty}</span></div>`).join("")}</div>
-      ${o.memo ? `<div class="memo">📝 ${esc(o.memo)}</div>` : ""}
-      <button class="served" onclick="serve('${o.id}')">提供済</button>
+  if (!CONFIG.API_URL || CONFIG.API_URL.indexOf("YOUR_APPS_SCRIPT") === 0) {
+    root.innerHTML = `<div class="center-msg">
+      <div style="font-size:32px">⚠</div>
+      <p style="font-weight:700;margin-top:8px">API_URLが設定されていません</p>
+      <p style="font-size:14px;margin-top:8px">このファイル内の <code>CONFIG.API_URL</code> に、Google Apps Scriptで発行したウェブアプリのURLを貼り付けてください。</p>
     </div>`;
-  }).join("");
-  return `
-    <div class="topbar">
-      <b style="font-size:18px">🍳 提供前</b><span class="chip">${esc(state.deviceLetter)}</span>
-      <span class="sandchip">🥪 サンド <b>${sandPending(pend)}</b></span>
-      <div style="flex:1"></div>
-      ${syncChips()}
-      <div class="nav">
-        <button onclick="go('history')"><span class="ic">🧾</span>会計履歴</button>
-        <button onclick="go('analysis')"><span class="ic">📊</span>分析</button>
-        <button onclick="go('soldout')"><span class="ic">🚫</span>売切</button>
-        <button onclick="go('products')"><span class="ic">🏷</span>商品</button>
-        <button onclick="go('close')"><span class="ic">📋</span>レジ締め</button>
-        <button onclick="go('settings')"><span class="ic">⚙</span>設定</button>
-      </div>
-    </div>
-    ${countBar(pend)}
-    ${window.resBar ? window.resBar() : ""}
-    <div class="board">
-      <div class="board-side">
-        <button class="big-btn" onclick="startOrder()">会計</button>
-        <button class="side-btn" onclick="openServedList()">提供済を見る</button>
-      </div>
-      <div class="board-cards">${cards || `<div class="board-empty">提供待ちの注文はありません</div>`}</div>
-    </div>`;
-}
-function serve(id) {
-  const o = state.orders.find((x) => x.id === id);
-  if (!o) return;
-  Store.patch("orders", id, { servedAt: Date.now() });
-  state.lastServed = id;
-  toast(`${o.no} を提供済にしました`, { label: "元に戻す", fn: () => { Store.patch("orders", id, { servedAt: null }); } }, 6000);
-}
-function openServedList() {
-  const done = state.orders.filter((o) => !o.voided && o.servedAt).sort((a, b) => b.servedAt - a.servedAt).slice(0, 30);
-  showModal(`<h3>提供済（直近）</h3><p class="note">間違えて押した時は「戻す」で提供前に戻せます。</p>
-    ${done.map((o) => `<div class="hrow"><div class="main"><div class="t1">${esc(o.no)} <span class="tag s">${Math.max(0, Math.round((o.servedAt - o.paidAt) / 60000))}分</span></div>
-      <div class="t2">${(o.items || []).map((i) => esc(i.name) + "×" + i.qty + (i.to ? "(持帰" + i.to + ")" : "")).join(" / ")}${o.memo ? " 📝" + esc(o.memo) : ""}</div></div>
-      <button class="btn" onclick="Store.patch('orders','${o.id}',{servedAt:null});closeModal()">戻す</button></div>`).join("") || `<p class="note">まだありません。</p>`}
-    <div class="row-btns" style="margin-top:10px"><button class="btn pri" onclick="closeModal()">閉じる</button></div>`);
-}
-
-// ---- 会計の流れ: 客数 ----
-function startOrder() { state.draft = { guests: 0, items: [], cat: null }; state.guestStr = ""; go("guests"); }
-function viewGuests() {
-  return `
-    <div class="topbar"><button class="pill" onclick="cancelDraft()">‹ 戻る</button><div class="title">客数</div><span style="width:70px"></span></div>
-    <div class="center-wrap"><div class="panel" style="width:420px;max-width:100%">
-      <div class="quick">${[1, 2, 3, 4].map((n) => `<button onclick="setGuests(${n})">${n}名</button>`).join("")}</div>
-      <div class="disp">${esc(state.guestStr || "")}<span style="font-size:18px;color:var(--muted)"> ${state.guestStr ? "名" : "人数を入力"}</span></div>
-      <div class="keypad">
-        ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button onclick="gKey('${n}')">${n}</button>`).join("")}
-        <button onclick="gKey('C')">C</button><button onclick="gKey('0')">0</button><button class="go" onclick="setGuests(Number(state.guestStr)||0)">決定</button>
-      </div>
-    </div></div>`;
-}
-function gKey(k) {
-  if (k === "C") state.guestStr = ""; else if (state.guestStr.length < 2) state.guestStr = (state.guestStr + k).replace(/^0+/, "");
-  render();
-}
-function setGuests(n) {
-  if (!(n > 0)) { toast("人数を入れてください", null, 2000, true); return; }
-  state.draft.guests = n; go("items");
-}
-function cancelDraft() { state.draft = null; go("board"); }
-
-// ---- 商品選択 ----
-function draftTotal() { return state.draft.items.reduce((a, i) => a + i.unitIncl * i.qty, 0); }
-function viewItems() {
-  const d = state.draft;
-  const cats = categories();
-  const prods = activeProducts();
-  const cntOf = (pid) => (d.items.find((i) => i.pid === pid) || {}).qty || 0;
-  let tiles = "";
-  let crumb = `<span style="color:var(--muted);font-size:14px">商品を選んでください</span>`;
-  const tile = (p) => {
-    const sold = isSold(p), c = cntOf(p.id);
-    return `<button class="tile ${sold ? "sold" : ""}" ${sold ? "disabled" : `onclick="addItem('${p.id}')"`}>${c ? `<span class="cnt">${c}</span>` : ""}${esc(p.name)}<span class="pp">${yen(p.priceIncl)}</span></button>`;
-  };
-  if (d.cat) {
-    crumb = `<button onclick="state.draft.cat=null;render()">‹ 閉じる</button><b style="font-size:17px">${esc(d.cat)}</b>`;
-    tiles = prods.filter((p) => p.category === d.cat).map(tile).join("");
-  } else {
-    tiles = cats.map((c) => `<button class="tile cat" onclick="state.draft.cat='${esc(c).replace(/'/g, "\\'")}';render()">${esc(c)}</button>`).join("") + prods.filter((p) => !p.category).map(tile).join("");
+    return;
   }
-  if (!prods.length) tiles = `<div class="note" style="grid-column:1/-1;padding:20px">商品がまだ登録されていません。ボード画面の「商品」から登録してください。</div>`;
-  const lines = d.items.map((i, ix) => `<div class="line"><div class="nm">${esc(i.name)}</div>
-      <button class="qb" onclick="chgQty(${ix},-1)">−</button><div class="qn">${i.qty}</div><button class="qb" onclick="chgQty(${ix},1)">＋</button>
-      <div class="pr">${yen(i.unitIncl * i.qty)}</div>
-      ${!canTake(i.name) ? "" : `<div class="tk ${i.to > 0 ? "on" : ""}">🥡 持ち帰り <button class="qb" onclick="chgTo(${ix},-1)">−</button><b>${i.to || 0}</b><button class="qb" onclick="chgTo(${ix},1)">＋</button>${i.to ? `<span>（店内 ${i.qty - i.to}）</span>` : ""}</div>`}</div>`).join("");
-  const qty = d.items.reduce((a, i) => a + i.qty, 0);
-  return `
-    <div class="topbar"><button class="pill" onclick="cancelDraft()">‹ 戻る</button><div class="title">注文入力</div>${syncChips()}</div>
-    <div class="split">
-      <div class="left">
-        <div class="lh"><b>客数</b>${[1, 2, 3, 4].map((n) => `<button class="gbtn ${d.guests === n ? "on" : ""}" onclick="state.draft.guests=${n};render()">${n}</button>`).join("")}
-          <button class="gbtn ${d.guests > 4 ? "on" : ""}" onclick="changeGuests()">${d.guests > 4 ? d.guests + "名" : "任意"}</button>
-          <button class="tkall ${d.items.some((i) => canTake(i.name)) && d.items.filter((i) => canTake(i.name)).every((i) => i.to === i.qty) ? "on" : ""}" onclick="toggleAllTo()">🥡 全部持ち帰り</button></div>
-        <div class="lines">${lines || `<div class="note" style="padding:18px">右の商品をタップすると追加されます。</div>`}</div>
-        <div class="lfoot">
-          <div class="tot"><span class="note">${qty}点（税込）</span><span class="amt">${yen(draftTotal())}</span></div>
-          <div class="row-btns"><button class="btn danger" onclick="cancelDraft()">取消</button>
-            <button class="btn pri" ${qty ? "" : "disabled"} onclick="toPay()">支払いへ進む</button></div>
+
+  if (state.route === "admin" && !state.adminAuthed) {
+    if (state.showForgotPassword) {
+      root.innerHTML = `
+        <header><div class="wrap header-row">
+          <div style="display:flex;align-items:center;gap:12px">
+            <div class="logo-badge">📅</div>
+            <div><h1 class="disp">シフト管理板<span class="tag">シフト管理</span></h1></div>
+          </div>
+        </div></header>
+        <div class="wrap" style="padding-top:60px;max-width:360px">
+          <div class="card">
+            <div style="font-size:14px;font-weight:700;margin-bottom:12px">🔑 パスワードの再設定</div>
+            ${state.forgotStep === "request" ? `
+              <p style="font-size:13px;color:var(--muted)">登録済みのメールアドレスに再設定コードを送信します。</p>
+              <button class="submit-btn" style="width:100%;justify-content:center" data-action="requestResetCode" ${state.saving ? "disabled" : ""}>${state.saving ? "送信中…" : "コードを送信する"}</button>
+            ` : `
+              <label class="field-label">メールに届いたコード</label>
+              <input type="text" id="resetCodeInput" placeholder="6桁のコード" />
+              <label class="field-label" style="margin-top:8px">新しいパスワード</label>
+              <input type="password" id="resetNewPassword" />
+              <label class="field-label" style="margin-top:8px">新しいパスワード（確認）</label>
+              <input type="password" id="resetNewPassword2" />
+              <button class="submit-btn" style="width:100%;justify-content:center" data-action="submitResetCode" ${state.saving ? "disabled" : ""}>${state.saving ? "処理中…" : "パスワードを再設定する"}</button>
+            `}
+            ${state.forgotFlash ? `<div class="flash" style="margin-top:8px">${esc(state.forgotFlash)}</div>` : ""}
+            <button class="text-link" style="margin-top:12px" data-action="backToLogin">ログイン画面に戻る</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+    root.innerHTML = `
+      <header><div class="wrap header-row">
+        <div style="display:flex;align-items:center;gap:12px">
+          <div class="logo-badge">📅</div>
+          <div><h1 class="disp">シフト管理板<span class="tag">シフト管理</span></h1></div>
+        </div>
+      </div></header>
+      <div class="wrap" style="padding-top:60px;max-width:360px">
+        <div class="card">
+          <div style="font-size:14px;font-weight:700;margin-bottom:12px">🔒 管理者パスワード</div>
+          <input type="password" id="adminPasswordInput" placeholder="パスワードを入力" />
+          <button class="submit-btn" style="width:100%;justify-content:center;margin-top:12px" data-action="adminLogin">入る</button>
+          ${state.flash ? `<div class="flash" style="margin-top:8px">${esc(state.flash)}</div>` : ""}
+          <button class="text-link" style="margin-top:12px" data-action="showForgotPassword">パスワードを忘れた場合はこちら</button>
         </div>
       </div>
-      <div class="right"><div class="crumb">${crumb}</div><div class="tiles">${tiles}</div></div>
-    </div>`;
-}
-function changeGuests() {
-  const v = prompt("客数を入力", String(state.draft.guests || ""));
-  const n = Math.floor(Number(v));
-  if (n > 0 && n < 100) { state.draft.guests = n; render(); }
-}
-function canTake(name) {
-  const kind = window.regKind || ((n) => { const p = state.products.find((x) => x.name === n); return p && p.category === "ドリンク" ? "drink" : ""; });
-  return kind(name) !== "drink" && !/資材|包材/.test(name);
-}
-function toggleAllTo() {
-  const its = state.draft.items.filter((i) => canTake(i.name)); if (!its.length) return;
-  const all = its.every((i) => i.to === i.qty);
-  its.forEach((i) => { i.to = all ? 0 : i.qty; }); state.draft.allTo = !all; render();
-}
-function chgTo(ix, dlt) {
-  const it = state.draft.items[ix]; if (!canTake(it.name)) return; it.to = Math.max(0, Math.min(it.qty, (it.to || 0) + dlt)); state.draft.allTo = false; render();
-}
-function addItem(pid) {
-  const p = state.products.find((x) => x.id === pid);
-  if (!p || isSold(p)) return;
-  const ex = state.draft.items.find((i) => i.pid === pid);
-  const all = !!state.draft.allTo;
-  if (ex) { ex.qty++; if (all && canTake(ex.name)) ex.to = ex.qty; }
-  else state.draft.items.push({ pid, name: p.name, qty: 1, to: all && canTake(p.name) ? 1 : 0, unitIncl: Number(p.priceIncl) || 0, taxRate: Number(p.taxRate) || 0, cost: Number(p.cost) || 0 });
-  render();
-}
-function chgQty(ix, dlt) {
-  const it = state.draft.items[ix]; it.qty += dlt;
-  if (state.draft.allTo && canTake(it.name)) it.to = it.qty; else if ((it.to || 0) > it.qty) it.to = it.qty;
-  if (it.qty <= 0) state.draft.items.splice(ix, 1);
-  render();
-}
+    `;
+    const pw = document.getElementById("adminPasswordInput");
+    if (pw) {
+      pw.focus();
+      pw.addEventListener("keydown", (e) => { if (e.key === "Enter") adminLogin(); });
+    }
+    return;
+  }
 
-// ---- 会計 ----
-function toPay() { state.pay = { method: "cash", received: "" }; go("pay"); }
-function viewPay() {
-  const d = state.draft, tot = draftTotal(), p = state.pay;
-  const rec = Number(p.received) || 0, change = rec - tot;
-  const calc = p.method === "cash" ? `
-    <div class="calc-top"><div><div class="lab">お預かり</div><div class="val">${rec ? yen(rec) : "¥0"}</div></div>
-      <div><div class="lab">お釣り</div><div class="val chg">${rec && change >= 0 ? yen(change) : "¥0"}</div></div></div>
-    <div class="calc-quick"><button onclick="pRecv('exact')">ちょうど</button><button onclick="pAdd(1000)">+1,000</button><button onclick="pAdd(5000)">+5,000</button><button onclick="pAdd(10000)">+10,000</button></div>
-    <div class="calc-pad">
-      ${[7, 8, 9].map((n) => `<button onclick="pKey('${n}')">${n}</button>`).join("")}<button onclick="pKey('C')">C</button>
-      ${[4, 5, 6].map((n) => `<button onclick="pKey('${n}')">${n}</button>`).join("")}<button onclick="pKey('B')">⌫</button>
-      ${[1, 2, 3].map((n) => `<button onclick="pKey('${n}')">${n}</button>`).join("")}<button onclick="pKey('00')">00</button>
-      <button onclick="pKey('0')" style="grid-column:span 4">0</button>
-    </div>` : `<div class="panel" style="text-align:center;padding:30px"><div style="font-size:18px;font-weight:700">${p.method === "card" ? "クレジットカード" : "PayPay"}で ${yen(tot)}</div><div class="note" style="margin-top:8px">決済端末での支払いが終わったら「会計を確定」を押してください。</div></div>`;
-  const canPay = p.method !== "cash" || rec >= tot;
-  return `
-    <div class="topbar"><button class="pill" onclick="go('items')">‹ 戻る</button><div class="title">お会計</div>${syncChips()}</div>
-    <div class="pay-wrap">
-      <div class="pay-left panel">
-        ${d.items.map((i) => `<div class="sumline"><span>${esc(i.name)} ×${i.qty}${i.to ? ` <b style="color:#c2580a;font-size:13px">（🥡持帰${i.to}${i.to < i.qty ? "／店内" + (i.qty - i.to) : ""}）</b>` : ""}</span><span>${yen(i.unitIncl * i.qty)}</span></div>`).join("")}
-        <div class="sumline" style="color:var(--muted);font-size:14px"><span>客数</span><span>${d.guests}名</span></div>
-        <div class="sumline total"><span>合計</span><span>${yen(tot)}</span></div>
-        <input class="memo-in" id="memo_in" maxlength="60" placeholder="メモ（任意）" value="${esc(d.memo || "")}" oninput="state.draft.memo=this.value" />
+  if (state.route === "staff" && !state.staffAuthed) {
+    if (state.loading) {
+      root.innerHTML = `<div class="center-msg">読み込み中…</div>`;
+      return;
+    }
+    root.innerHTML = renderStaffLoginGate();
+    const pw = document.getElementById("staffLoginPassword");
+    if (pw) pw.addEventListener("keydown", (e) => { if (e.key === "Enter") staffLogin(); });
+    return;
+  }
+
+  const tabs = state.route === "admin"
+    ? [{ id: "admin", label: "🔒 シフト確定" }, { id: "report", label: "📋 確定シフト表" }]
+    : [{ id: "input", label: "📨 希望シフト入力" }, { id: "report", label: "📋 確定シフト表" }, { id: "myrecord", label: "🕐 自分の記録（遅刻・予算達成）" }];
+
+  let body;
+  if (state.loading) {
+    body = `<div class="center-msg">読み込み中…</div>`;
+  } else if (state.tab === "input") {
+    body = renderInputTab();
+  } else if (state.tab === "admin") {
+    body = renderAdminTab();
+  } else if (state.tab === "myrecord") {
+    body = renderMyRecordTab();
+  } else {
+    body = renderReportTab();
+  }
+
+  root.innerHTML = `
+    <header><div class="wrap header-row">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div class="logo-badge">📅</div>
+        <div>
+          <h1 class="disp">シフト管理板<span class="tag">${state.route === "admin" ? "シフト管理" : "シフト提出"}</span></h1>
+          <p class="sub">平日ワンオペ・土日祝二部制</p>
+        </div>
       </div>
-      <div class="pay-right">
-        <div class="methods">${[["card", "クレカ"], ["paypay", "PayPay"], ["cash", "現金"]].map(([k, l]) => `<button class="${p.method === k ? "on" : ""}" onclick="state.pay.method='${k}';state.pay.received='';render()">${l}</button>`).join("")}</div>
-        ${calc}
-        <div class="row-btns" style="margin-top:12px"><button class="btn pri" style="font-size:20px;padding:18px" ${canPay ? "" : "disabled"} onclick="confirmPay()">会計を確定</button></div>
+      <div style="display:flex;align-items:center;gap:16px">
+        ${(state.saving || state.flash) ? `<div class="flash">${state.saving ? "保存中…" : esc(state.flash)}</div>` : ""}
+        ${state.route === "admin" ? `<a class="switch-link" href="#staff">スタッフ画面へ</a>` : ""}
       </div>
-    </div>`;
-}
-function pKey(k) {
-  let r = state.pay.received;
-  if (k === "C") r = ""; else if (k === "B") r = r.slice(0, -1); else r = (r + k).replace(/^0+/, "");
-  if (r.length > 7) return;
-  state.pay.received = r; render();
-}
-function pAdd(n) { state.pay.received = String((Number(state.pay.received) || 0) + n); render(); }
-function pRecv(x) { if (x === "exact") state.pay.received = String(draftTotal()); render(); }
-
-function nextNo() {
-  const k = "reg_cnt_" + state.today;
-  const n = (Number(lsGet(k, "0")) || 0) + 1; lsSet(k, String(n));
-  // 他の端末と番号が重ならないよう、端末の文字を先頭につける
-  return `${state.deviceLetter}-${String(n).padStart(3, "0")}`;
-}
-function confirmPay() {
-  const d = state.draft, tot = draftTotal(), p = state.pay;
-  if (!d || !d.items.length) return;
-  const rec = Number(p.received) || 0;
-  if (p.method === "cash" && rec < tot) return;
-  const id = uid();
-  const o = {
-    bd: state.today, no: nextNo(), device: state.deviceLetter, guests: d.guests,
-    items: d.items.map((i) => ({ pid: i.pid, name: i.name, qty: i.qty, to: i.to || 0, unitIncl: i.unitIncl, taxRate: i.taxRate, cost: i.cost })),
-    take: (() => { const tk = d.items.filter((i) => canTake(i.name)), q = tk.reduce((a, i) => a + i.qty, 0), t = tk.reduce((a, i) => a + (i.to || 0), 0); return t === 0 ? "" : t >= q ? "all" : "part"; })(),
-    memo: String(d.memo || "").trim(), resId: d.resId || "",
-    total: tot, method: p.method, received: p.method === "cash" ? rec : tot, change: p.method === "cash" ? rec - tot : 0,
-    paidAt: Date.now(), servedAt: null, voided: false, voidedAt: null, source: "pos",
-  };
-  Store.set("orders", id, o);
-  state.draft = null;
-  state.view = "board"; render();
-  toast(`会計完了 ${o.no}　${yen(tot)}${p.method === "cash" ? `（お釣り ${yen(o.change)}）` : ""}`, null, 3500);
-}
-
-// ---- 会計履歴・取消 ----
-function viewHistory() {
-  const list = state.histOrders.slice().sort((a, b) => b.paidAt - a.paidAt);
-  const live = list.filter((o) => !o.voided);
-  const sum = live.reduce((a, o) => a + orderTotals(o).incl, 0);
-  const mname = { cash: "現金", card: "クレカ", paypay: "PayPay" };
-  return `
-    <div class="topbar"><button class="pill" onclick="go('board')">‹ 戻る</button><div class="title">会計履歴</div>${syncChips()}</div>
-    <div class="warn-box" style="display:flex;gap:10px;align-items:center;background:#fff;border-color:var(--line);color:var(--text)">
-      <input class="inp" type="date" style="width:auto" value="${state.histDate}" onchange="state.histDate=this.value;subscribeHist();render()" />
-      <div style="flex:1;text-align:right;font-size:15px">${live.length}件　合計 <b style="font-size:20px">${yen(sum)}</b></div>
+    </div></header>
+    <div class="wrap">
+      <div class="month-nav">
+        <button data-action="prevMonth">‹</button>
+        <div class="month-label disp">${state.cursor.getFullYear()}年 ${state.cursor.getMonth() + 1}月</div>
+        <button data-action="nextMonth">›</button>
+      </div>
+      <div class="tabs">
+        ${tabs.map((t) => `<button class="tab-btn ${state.tab === t.id ? "active" : ""}" data-action="setTab" data-tab="${t.id}">${t.label}</button>`).join("")}
+      </div>
+      ${body}
     </div>
-    <div class="list-wrap">${list.map((o) => {
-      const st = orderTotals(o);
-      const tag = o.voided ? `<span class="tag v">取消</span>` : o.servedAt ? `<span class="tag s">提供済 ${Math.max(0, Math.round((o.servedAt - o.paidAt) / 60000))}分</span>` : `<span class="tag p">提供前</span>`;
-      return `<div class="hrow ${o.voided ? "voided" : ""}"><div class="main">
-        <div class="t1">${esc(o.no)} <span style="font-weight:600;color:#666">${hm(o.paidAt)}</span> ${tag} <span class="tag">${mname[o.method] || ""}</span> ${o._pending ? '<span class="pending-dot">●未送信</span>' : ""}</div>
-        <div class="t2">${(o.items || []).map((i) => esc(i.name) + "×" + i.qty).join(" / ")}</div></div>
-        <div class="amt">${yen(st.incl)}</div>
-        ${o.voided ? "" : `<button class="btn danger" onclick="voidOrder('${o.id}')">会計取消</button>`}</div>`;
-    }).join("") || `<p class="note" style="padding:14px">この日の会計はありません。</p>`}</div>`;
-}
-function voidOrder(id) {
-  const o = state.histOrders.find((x) => x.id === id) || state.orders.find((x) => x.id === id);
-  if (!o) return;
-  showModal(`<h3>会計を取り消しますか？</h3><p class="note">${esc(o.no)}（${yen(orderTotals(o).incl)}）を取り消します。売上・商品点数の集計から外れます。</p>
-    <div class="row-btns" style="margin-top:12px"><button class="btn" style="flex:1" onclick="closeModal()">やめる</button>
-    <button class="btn danger" style="flex:1" onclick="doVoid('${id}')">取り消す</button></div>`);
-}
-function doVoid(id) { Store.patch("orders", id, { voided: true, voidedAt: Date.now() }); closeModal(); toast("会計を取り消しました", null, 2500); }
-
-// ---- 売切設定 ----
-function viewSoldout() {
-  const prods = activeProducts();
-  return `
-    <div class="topbar"><button class="pill" onclick="go('board')">‹ 戻る</button><div class="title">売切設定</div>${syncChips()}</div>
-    <div class="list-wrap"><p class="note">タップで「売切」にします。売切は<b>翌日に自動で解除</b>されます（もう一度タップで今すぐ解除）。他のタブレットにもすぐ反映されます。</p>
-      <div class="sold-grid">${prods.map((p) => `<button class="sbtn ${isSold(p) ? "on" : ""}" onclick="toggleSold('${p.id}')">${esc(p.name)}<small>${isSold(p) ? "売切中（タップで解除）" : "販売中"}</small></button>`).join("") || '<p class="note">商品がありません。</p>'}</div></div>`;
-}
-function toggleSold(id) {
-  const p = state.products.find((x) => x.id === id);
-  Store.patch("products", id, { soldOutDate: isSold(p) ? "" : state.today });
+    <div class="footer-note">入力・確定内容はスタッフ全員が閲覧できる共有データ（Googleスプレッドシート）として保存されます。<br>画面バージョン：2026-11-16 17:30（予算：人数係数1/1.5/1.3・シフト終了後は0.8倍）</div>
+  `;
 }
 
-// ---- 商品管理 ----
-function viewProducts() {
-  const prods = activeProducts();
-  const arch = state.products.filter((p) => p.archived);
-  return `
-    <div class="topbar"><button class="pill" onclick="go('board')">‹ 戻る</button><div class="title">商品管理</div>
-      <button class="pill on" onclick="editProduct('')">＋ 商品追加</button></div>
-    <div class="list-wrap">
-      ${state.products.length === 0 ? `<div class="panel" style="margin-bottom:10px"><b>最初に</b><p class="note">エアレジの商品一覧をもとにした初期商品を登録できます（価格が分かっているものは入力済み、他は¥0なので後で直してください）。</p><button class="btn pri" style="width:100%" onclick="seedProducts()">初期商品を登録する</button></div>` : ""}
-      ${prods.map((p) => `<div class="hrow" onclick="editProduct('${p.id}')" style="cursor:pointer"><div class="main"><div class="t1">${esc(p.name)} ${p.category ? `<span class="tag">${esc(p.category)}</span>` : ""} ${Number(p.priceIncl) === 0 ? '<span class="tag v">価格未設定</span>' : ""}</div>
-        <div class="t2">税込 ${yen(p.priceIncl)}／税抜 ${yen(exclOf(p.priceIncl, p.taxRate))}／原価 ${yen(p.cost)}／税率 ${p.taxRate || 0}%</div></div><span style="color:var(--blue-d);font-weight:700">編集</span></div>`).join("")}
-      ${arch.length ? `<p class="note" style="margin-top:16px">非表示の商品（${arch.length}）：${arch.map((p) => `<a href="#" onclick="Store.patch('products','${p.id}',{archived:false});return false">${esc(p.name)}</a>`).join("、")}（タップで復活）</p>` : ""}
-    </div>`;
-}
-function editProduct(id) {
-  const p = state.products.find((x) => x.id === id) || { name: "", category: "", priceIncl: 0, taxRate: 10, cost: 0, sort: (state.products.length + 1) * 10 };
-  window.__editId = id;
-  const cats = categories();
-  showModal(`<h3>${id ? "商品を編集" : "商品を追加"}</h3>
-    <label class="field">商品名</label><input class="inp" id="pf_name" value="${esc(p.name)}" />
-    <label class="field">カテゴリ（空欄＝トップに表示）</label><input class="inp" id="pf_cat" list="pf_cats" value="${esc(p.category)}" /><datalist id="pf_cats">${cats.map((c) => `<option value="${esc(c)}">`).join("")}</datalist>
-    <label class="field">税率</label>
-    <select class="inp" id="pf_rate" onchange="pfSync('rate')"><option value="10" ${Number(p.taxRate) === 10 ? "selected" : ""}>10%</option><option value="8" ${Number(p.taxRate) === 8 ? "selected" : ""}>8%（軽減）</option><option value="0" ${!Number(p.taxRate) ? "selected" : ""}>非課税・税なし</option></select>
-    <div class="grid2"><div><label class="field">税込価格（円）</label><input class="inp" id="pf_incl" type="number" inputmode="numeric" value="${p.priceIncl}" oninput="pfSync('incl')" /></div>
-      <div><label class="field">税抜価格（円）</label><input class="inp" id="pf_excl" type="number" inputmode="numeric" value="${exclOf(p.priceIncl, Number(p.taxRate))}" oninput="pfSync('excl')" /></div></div>
-    <div class="grid2"><div><label class="field">原価（円）</label><input class="inp" id="pf_cost" type="number" inputmode="numeric" value="${p.cost || 0}" /></div>
-      <div><label class="field">表示順（小さいほど先）</label><input class="inp" id="pf_sort" type="number" inputmode="numeric" value="${p.sort || 0}" /></div></div>
-    <label style="display:flex;gap:10px;align-items:center;margin-top:12px;font-weight:700"><input type="checkbox" id="pf_show" ${p.showCount ? "checked" : ""} style="width:22px;height:22px" />提供前画面の上部に、提供前の数を表示する</label>
-    <p class="note">税込か税抜のどちらかを入れると、もう一方は自動で計算されます。</p>
-    <div class="row-btns" style="margin-top:12px">
-      ${id ? `<button class="btn danger" onclick="archiveProduct('${id}')">非表示にする</button>` : ""}
-      <button class="btn" style="flex:1" onclick="closeModal()">閉じる</button>
-      <button class="btn pri" onclick="saveProduct()">保存</button></div>`);
-}
-function pfSync(from) {
-  const rate = Number($("pf_rate").value);
-  if (from === "incl" || from === "rate") $("pf_excl").value = exclOf(Number($("pf_incl").value) || 0, rate);
-  else $("pf_incl").value = inclOf(Number($("pf_excl").value) || 0, rate);
-}
-function saveProduct() {
-  const name = $("pf_name").value.trim();
-  if (!name) { toast("商品名を入れてください", null, 2000, true); return; }
-  const id = window.__editId || uid();
-  const data = { name, category: $("pf_cat").value.trim(), taxRate: Number($("pf_rate").value) || 0, priceIncl: Math.round(Number($("pf_incl").value) || 0),
-    cost: Math.round(Number($("pf_cost").value) || 0), sort: Number($("pf_sort").value) || 0, showCount: $("pf_show").checked, archived: false };
-  if (!window.__editId) data.soldOutDate = "";
-  Store.patch("products", id, data);
-  closeModal();
-}
-function archiveProduct(id) { Store.patch("products", id, { archived: true }); closeModal(); }
-function seedProducts() {
-  if (state.products.length) return;
-  const S = [
-    ["サンド", "だし巻き卵サンド", 600], ["サンド", "明太子だし巻き卵サンド", 700], ["サンド", "牛しぐれだし巻き卵サンド", 700],
-    ["サンド", "スモークサーモンだし巻き卵サンド", 800], ["サンド", "うなぎだし巻き卵サンド", 1000],
-    ["トッピング", "サーモン増し", 100], ["トッピング", "明太子トッピング", 100], ["トッピング", "肉増し", 0], ["トッピング", "卵単品", 0], ["トッピング", "マヨorカラシ無し", 0],
-    ["ドリンク", "コーヒー牛乳", 300], ["ドリンク", "常滑牛乳", 300], ["ドリンク", "ラムネ", 300], ["ドリンク", "ジンジャーエール", 300],
-    ["ドリンク", "オレンジジュース", 300], ["ドリンク", "サイダー", 300], ["ドリンク", "ホットコーヒー", 300], ["ドリンク", "コーンスープ", 300],
-    ["ドリンク", "アサヒビール", 0], ["ドリンク", "金シャチビール", 750], ["ドリンク", "単品ドリンク", 0],
-    ["", "地元割", 0], ["", "テイクアウト資材", 50],
-  ];
-  S.forEach(([cat, name, price], i) => Store.set("products", "seed_" + String(i + 1).padStart(2, "0"), { name, category: cat, priceIncl: price, taxRate: 10, cost: 0, sort: (i + 1) * 10, archived: false, soldOutDate: "" }));
-  toast("初期商品を登録しました。価格・原価を確認してください", null, 4000);
-}
+// ---- event delegation ----
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-action]");
+  if (!el) return;
+  const action = el.dataset.action;
+  if (action === "prevMonth") changeMonth(-1);
+  else if (action === "nextMonth") changeMonth(1);
+  else if (action === "setTab") {
+    state.tab = el.dataset.tab;
+    render();
+    if (state.tab === "myrecord" && !state.myRecord && !state.myRecordLoading) loadMyRecord();
+  }
+  else if (action === "retryMyRecord") loadMyRecord();
+  else if (action === "saveMonthBudget") saveMonthBudget();
+  else if (action === "setMyRecordMonth") { state.myRecordOffset = Number(el.dataset.offset) || 0; loadMyRecord(); }
+  else if (action === "toggleSlot") toggleSlot(el.dataset.date, el.dataset.slot);
+  else if (action === "submit") submitMyShift();
+  else if (action === "toggleHoliday") toggleHoliday(el.dataset.date);
+  else if (action === "toggleUnlock") toggleUnlock(el.dataset.date);
+  else if (action === "openDateSlotEditor") openDateSlotEditor(el.dataset.date);
+  else if (action === "closeDateSlotEditor") closeDateSlotEditor();
+  else if (action === "addOverrideSlot") addOverrideSlot();
+  else if (action === "removeOverrideSlot") removeOverrideSlot(el.dataset.id);
+  else if (action === "saveDateSlotOverride") saveDateSlotOverride();
+  else if (action === "resetDateSlotOverride") resetDateSlotOverride(el.dataset.date);
+  else if (action === "saveConfirmed") saveConfirmed();
+  else if (action === "adminLogin") adminLogin();
+  else if (action === "showForgotPassword") { state.showForgotPassword = true; state.forgotStep = "request"; state.forgotFlash = ""; render(); }
+  else if (action === "backToLogin") { state.showForgotPassword = false; state.forgotFlash = ""; render(); }
+  else if (action === "requestResetCode") requestResetCode();
+  else if (action === "submitResetCode") submitResetCode();
+  else if (action === "toggleAdminPasswordChange") { state.showAdminPasswordChange = !state.showAdminPasswordChange; render(); }
+  else if (action === "changeAdminPassword") changeAdminPassword();
+  else if (action === "addSlot") addSlot(el.dataset.type);
+  else if (action === "removeSlot") removeSlot(el.dataset.type, el.dataset.id);
+  else if (action === "saveSlotsConfig") saveSlotsConfig();
+  else if (action === "removeNewbieSlotAndMigrate") removeNewbieSlotAndMigrate();
+  else if (action === "addStaff") addStaff();
+  else if (action === "removeStaff") removeStaff(el.dataset.name);
+  else if (action === "saveStaffDirectory") saveStaffDirectory();
+  else if (action === "staffLogin") staffLogin();
+  else if (action === "staffLogout") staffLogout();
+  else if (action === "togglePasswordChange") { state.showPasswordChange = !state.showPasswordChange; render(); }
+  else if (action === "changeMyPassword") changeMyPassword();
+});
+document.addEventListener("change", (e) => {
+  const el = e.target.closest("[data-action]");
+  if (!el) return;
+  const action = el.dataset.action;
+  if (action === "assign") assign(el.dataset.date, el.dataset.field, el.value);
+  else if (action === "slotLabel") updateSlotField(el.dataset.type, el.dataset.id, "label", el.value);
+  else if (action === "slotStart") updateSlotField(el.dataset.type, el.dataset.id, "start", el.value);
+  else if (action === "slotEnd") updateSlotField(el.dataset.type, el.dataset.id, "end", el.value);
+  else if (action === "overrideSlotLabel") updateOverrideSlotField(el.dataset.id, "label", el.value);
+  else if (action === "overrideSlotStart") updateOverrideSlotField(el.dataset.id, "start", el.value);
+  else if (action === "overrideSlotEnd") updateOverrideSlotField(el.dataset.id, "end", el.value);
+  else if (action === "staffName") updateStaffField(Number(el.dataset.index), "name", el.value);
+  else if (action === "staffWage") updateStaffField(Number(el.dataset.index), "wage", el.value);
+  else if (action === "staffPassword") updateStaffField(Number(el.dataset.index), "password", el.value);
+  else if (action === "dayBudget") setDayBudget(el.dataset.date, el.value);
+});
+window.addEventListener("hashchange", () => {
+  state.route = readRoute();
+  state.tab = state.route === "admin" ? "admin" : "input";
+  render();
+});
 
-// ---- 設定 ----
-function viewSettings() {
-  return `
-    <div class="topbar"><button class="pill" onclick="go('board')">‹ 戻る</button><div class="title">設定</div><span style="width:70px"></span></div>
-    <div class="list-wrap"><div class="panel">
-      <label class="field" style="margin-top:0">このタブレットの記号（会計番号の先頭に付きます。タブレットごとに変えてください）</label>
-      <div style="display:flex;gap:8px">${["A", "B", "C", "D"].map((l) => `<button class="gbtn ${state.deviceLetter === l ? "on" : ""}" style="padding:12px 22px;font-size:18px" onclick="setDevice('${l}')">${l}</button>`).join("")}</div>
-      <label class="field">保存先</label>
-      <div class="note">${Store.mode === "firebase" ? "Firebase（複数タブレットで即時に同期・オフライン対応）。人件費・予算はGASから読み込みます" : Store.mode === "gas" ? "Googleスプレッドシート（GAS）。複数タブレットは数秒おきに同期、オフライン中は端末に保存して復帰後に自動送信" : "試験モード（この端末だけ）。<b>config.js</b> にGASのURLを入れると本番になります"}</div>
-      <label class="field">声出し（呼び込み）の計測</label>
-      <div class="note">レジ画面の左下の「🎤」をタップすると、マイクで呼び込みの回数を数えます（音声は録音しません）。記録の確認・感度の調整は <a href="koedashi.html" style="color:var(--blue-d);font-weight:700">声出し記録サイト</a> で行います。</div>
-    </div></div>`;
-}
-function setDevice(l) { state.deviceLetter = l; lsSet("reg_device", l); render(); }
-
-// ---------------- 共通UI ----------------
-let toastTimer = null;
-function toast(msg, action, ms, bad) {
-  const h = $("toast-host");
-  h.innerHTML = `<div class="toast ${bad ? "bad" : ""}"><span>${esc(msg)}</span>${action ? `<button id="toast-act">${esc(action.label)}</button>` : ""}</div>`;
-  if (action) $("toast-act").onclick = () => { action.fn(); h.innerHTML = ""; };
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { h.innerHTML = ""; }, ms || 3000);
-}
-function showModal(inner) { $("modal").innerHTML = `<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal">${inner}</div></div>`; }
-function closeModal() { $("modal").innerHTML = ""; }
-
-// ---------------- 起動 ----------------
-(function boot() {
-  try { if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {}); } catch (e) {}
-  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
-  subscribeOrders(); subscribeHist();
+// ---- boot ----
+(async function init() {
+  if (!CONFIG.API_URL || CONFIG.API_URL.indexOf("YOUR_APPS_SCRIPT") === 0) { render(); return; }
+  const needMonth = state.route === "admin" ? state.adminAuthed : state.staffAuthed;
+  if (needMonth) {
+    // ログイン済み: 月のデータ(スタッフ名簿・管理者パスワード込み)を1回でまとめて取得
+    if (state.route === "admin") { loadMonthData(); }
+    else { loadMonthData().then(() => { if (!state.staffDirectory.find((s) => s.name === state.staffName)) { state.staffAuthed = false; render(); } }); loadMyRecord(); }
+    return;
+  }
+  state.loading = true;
+  render();
+  const b = await apiBatch(["adminPassword", "staffList"], []);
+  state.adminPasswordValue = b.values["adminPassword"] != null ? b.values["adminPassword"] : null;
+  state.staffDirectory = normalizeStaffDirectory(b.values["staffList"] || null);
+  state.staffAuthed = false;
+  state.loading = false;
   render();
 })();
 </script>
-<script src="budget-core.js" onerror="void 0"></script>
-<script src="close.js" onerror="void 0"></script>
-<script src="analysis.js" onerror="void 0"></script>
-<script src="freee.js" onerror="void 0"></script>
-<script src="reserve.js" onerror="void 0"></script>
-<script src="callout.js" onerror="void 0"></script>
-<script>try { if (window.Callout) Callout.mountBadge(); } catch (e) {}</script>
 </body>
 </html>
