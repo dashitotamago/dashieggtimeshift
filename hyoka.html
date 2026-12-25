@@ -34,6 +34,9 @@
   .sh { position:relative; margin-top:6px; height:18px; background:#F1EDE3; border-radius:4px; overflow:hidden; }
   .sh .bar { position:absolute; left:0; top:0; bottom:0; background:#CFE3D6; } .sh .pc { position:relative; font-size:11px; color:#41503f; line-height:18px; padding:0 6px; }
   .ex { font-size:11px; color:var(--muted); margin-top:4px; }
+  .chip.on { background:#E6F0E9; border-color:#9CC3A9; } .chip.off { background:#f3f3f3; color:#999; text-decoration:line-through; }
+  .al2 { margin-top:4px; font-size:12px; color:var(--orange); font-weight:700; } .inc { display:block; margin-top:6px; font-size:11px; font-weight:400; color:var(--muted); cursor:pointer; white-space:nowrap; }
+  .brow th, .brow td { background:#FFF6E8; border-top:2px solid #F0D3A0; }
   td.top .v { color:var(--green); } td.top-bad .v { color:var(--rose); }
 </style>
 </head>
@@ -87,6 +90,7 @@ function calcHoursForPunches(records) {
   const grossMin = hmDiffMinutes(inRec.time, outRec.time);
   return grossMin > 0 ? grossMin / 60 : 0;
 }
+function isRainDay(records) { return Array.isArray(records) && records.some((r) => r && r.type === "in" && r.rain); }
 function firstInTime(records) {
   const sorted = records.filter((r) => r.type === "in").sort((a, b) => new Date(a.time) - new Date(b.time));
   return sorted.length ? new Date(sorted[0].time) : null;
@@ -312,6 +316,9 @@ const state = {
   from: null, to: null, // "YYYY-MM"
   loading: false, error: "", data: null, // { names, metrics, byName, total, months }
   showShare: true, hideEmpty: true, progress: "",
+  bonus: Number(localStorage.getItem("hyokaBonus")) || 0,
+  bonusMetrics: (() => { try { const v = JSON.parse(localStorage.getItem("hyokaBonusMetrics")); if (Array.isArray(v)) return v; } catch (e) {} return ["shiftDays", "workDays", "shiftHours", "workHours", "budgetAchieved", "cost"]; })(),
+  excluded: (() => { try { return JSON.parse(localStorage.getItem("hyokaExcluded")) || []; } catch (e) { return []; } })(),
 };
 (function initRange() { const n = new Date(); state.from = state.to = monthKey(new Date(n.getFullYear(), n.getMonth(), 1)); })();
 
@@ -387,7 +394,7 @@ async function computeMonth(mKey) {
     const sm = startMin[n] && startMin[n][dStr], inT = firstInTime(r);
     if (sm !== undefined && inT) {
       const late = inT.getHours() * 60 + inT.getMinutes() - sm;
-      if (late > CONFIG.LATE_GRACE_MINUTES && !closedDays.has(dStr)) get(n).late++;
+      if (late > CONFIG.LATE_GRACE_MINUTES && !closedDays.has(dStr) && !isRainDay(r)) get(n).late++;
     }
   }
   // 予算達成(入った日のうち達成した日)
@@ -429,7 +436,8 @@ async function loadAll() {
     const byName = {}; const dirOrder = [];
     results.forEach((r) => { r.dirNames.forEach((n) => { if (!dirOrder.includes(n)) dirOrder.push(n); });
       for (const n in r.by) { const o = byName[n] || (byName[n] = EMPTY()); for (const k in o) o[k] += r.by[n][k]; } });
-    let names = Object.keys(byName);
+    // スタッフ登録から削除した人は、一覧にも全体の合計にも入れない
+    let names = Object.keys(byName).filter((n) => dirOrder.includes(n));
     names.sort((x, y) => { const ix = dirOrder.indexOf(x), iy = dirOrder.indexOf(y); return (ix < 0 ? 999 : ix) - (iy < 0 ? 999 : iy) || x.localeCompare(y, "ja"); });
     const total = EMPTY(); names.forEach((n) => { for (const k in total) total[k] += byName[n][k]; });
     state.data = { names, byName, total, months, range: [a, b] };
@@ -443,41 +451,79 @@ const METRICS = [
   { key: "shiftHours", label: "シフトイン時間", sub: "確定シフトの予定時間", unit: "h", fmt: (v) => (Math.round(v * 10) / 10).toFixed(1) },
   { key: "workHours", label: "実労働時間", sub: "打刻（出勤〜退勤）の合計", unit: "h", fmt: (v) => (Math.round(v * 10) / 10).toFixed(1) },
   { key: "budgetAchieved", label: "予算達成回数", sub: "自分が入った日のうち達成した日", unit: "回", fmt: (v) => String(v), extra: (o) => o.budgetWorked ? `達成率 ${Math.round(o.budgetAchieved / o.budgetWorked * 100)}%（${o.budgetAchieved}/${o.budgetWorked}日）` : "対象日なし" },
-  { key: "late", label: "遅刻回数", sub: "予定開始より遅れた打刻", unit: "回", fmt: (v) => String(v), bad: true },
+  { key: "late", label: "遅刻回数", sub: "予定開始より遅れた打刻", unit: "回", fmt: (v) => String(v), bad: true, extra: (o) => o.workDays ? `遅刻率 ${Math.round(o.late / o.workDays * 1000) / 10}%（${o.late}/${o.workDays}回出勤）` : "出勤なし" },
   { key: "cost", label: "人件費", sub: "労働時間×時給＋開店閉店の上乗せ", unit: "", fmt: (v) => fmtYen(v) },
 ];
 const pct = (v, t) => (t > 0 ? Math.round((v / t) * 1000) / 10 : 0);
 
 function periodLabel(d) { const [a, b] = d.range; const f = (k) => k.replace("-", "年") + "月"; return a === b ? f(a) : `${f(a)} 〜 ${f(b)}（${d.months.length}か月）`; }
 
+function visibleBase() { return state.data.names.filter((n) => !state.excluded.includes(n)); }
+function totalOf(names) { const t = EMPTY(); names.forEach((n) => { for (const k in t) t[k] += state.data.byName[n][k]; }); return t; }
+function shownNames(base) { return state.hideEmpty ? base.filter((n) => Object.values(state.data.byName[n]).some((v) => v > 0)) : base; }
+const yen = (v) => "¥" + Math.round(v).toLocaleString("ja-JP");
+// ボーナス配分: 各評価軸の「全体の割合」×ボーナス総額
+function allocOf(name, m, total) { return total[m.key] > 0 ? Math.round(state.data.byName[name][m.key] / total[m.key] * state.bonus) : 0; }
+function inclMetrics() { return METRICS.filter((m) => state.bonusMetrics.includes(m.key)); }
+
 function renderTable() {
-  const d = state.data;
-  const names = state.hideEmpty ? d.names.filter((n) => Object.values(d.byName[n]).some((v) => v > 0)) : d.names;
+  const d = state.data, base = visibleBase(), total = totalOf(base), names = shownNames(base);
   if (!names.length) return `<div class="card"><p class="note">この期間のデータがありません。</p></div>`;
+  const bonusOn = state.bonus > 0, incl = inclMetrics();
   const head = `<tr><th class="axis">評価軸</th>${names.map((n) => `<th class="num">${esc(n)}</th>`).join("")}<th class="num tot">全体</th></tr>`;
   const rows = METRICS.map((m) => {
-    const t = d.total[m.key];
+    const t = total[m.key], inc = state.bonusMetrics.includes(m.key);
     const max = Math.max(...names.map((n) => d.byName[n][m.key]));
     const cells = names.map((n) => {
       const o = d.byName[n], v = o[m.key], p = pct(v, t);
       return `<td class="num ${v > 0 && v === max && names.length > 1 && names.filter((x) => d.byName[x][m.key] === max).length === 1 ? (m.bad ? "top-bad" : "top") : ""}">
         <div class="v">${m.fmt(v)}<span class="u">${m.unit}</span></div>
         ${state.showShare ? `<div class="sh"><span class="bar" style="width:${Math.min(100, p)}%"></span><span class="pc">全体の ${p}%</span></div>` : ""}
+        ${bonusOn && inc ? `<div class="al2">🎁 ${yen(allocOf(n, m, total))}</div>` : ""}
         ${m.extra ? `<div class="ex">${esc(m.extra(o))}</div>` : ""}</td>`;
     }).join("");
-    const tot = `<td class="num tot"><div class="v">${m.fmt(t)}<span class="u">${m.unit}</span></div>${state.showShare ? `<div class="sh"><span class="pc">100%</span></div>` : ""}${m.extra ? `<div class="ex">${esc(m.extra(d.total))}</div>` : ""}</td>`;
-    return `<tr><th class="axis"><div class="al">${m.label}</div><div class="as">${m.sub}</div></th>${cells}${tot}</tr>`;
+    const tot = `<td class="num tot"><div class="v">${m.fmt(t)}<span class="u">${m.unit}</span></div>${state.showShare ? `<div class="sh"><span class="pc">100%</span></div>` : ""}${bonusOn && inc ? `<div class="al2">🎁 ${yen(state.bonus)}</div>` : ""}${m.extra ? `<div class="ex">${esc(m.extra(total))}</div>` : ""}</td>`;
+    const chk = bonusOn ? `<label class="inc"><input type="checkbox" ${inc ? "checked" : ""} onchange="toggleBonusMetric('${m.key}')" /> ボーナス配分に含める</label>` : "";
+    return `<tr><th class="axis"><div class="al">${m.label}</div><div class="as">${m.sub}</div>${chk}</th>${cells}${tot}</tr>`;
   }).join("");
-  return `<div class="card tbl"><div class="scroll"><table class="grid"><thead>${head}</thead><tbody>${rows}</tbody></table></div>
-    <p class="note">「全体の％」は、お店全体の合計に対する、その人の割合です。${names.length > 1 ? "各行でいちばん多い人（同数の場合を除く）は色をつけています（遅刻は赤）。" : ""}</p></div>`;
+  let bonusRow = "";
+  if (bonusOn) {
+    if (!incl.length) bonusRow = `<tr class="brow"><th class="axis"><div class="al">🎁 ボーナス配分額</div></th><td colspan="${names.length + 1}" class="note" style="padding:12px">配分に含める評価軸を、各行のチェックで選んでください。</td></tr>`;
+    else {
+      const per = (n) => incl.reduce((a, m) => a + allocOf(n, m, total), 0);
+      const avg = (n) => Math.round(per(n) / incl.length);
+      bonusRow = `<tr class="brow"><th class="axis"><div class="al">🎁 ボーナス配分額</div><div class="as">選んだ${incl.length}つの評価軸の配分の平均（全員の合計＝ボーナス総額）</div></th>${names.map((n) => `<td class="num"><div class="v">${yen(avg(n))}</div><div class="ex">各軸の配分の合計 ${yen(per(n))}</div></td>`).join("")}<td class="num tot"><div class="v">${yen(state.bonus)}</div></td></tr>`;
+    }
+  }
+  return `<div class="card tbl"><div class="scroll"><table class="grid"><thead>${head}</thead><tbody>${rows}${bonusRow}</tbody></table></div>
+    <p class="note">「全体の％」は、お店全体の合計に対する、その人の割合です。${names.length > 1 ? "各行でいちばん多い人（同数の場合を除く）は色をつけています（遅刻は赤）。" : ""}${bonusOn ? "🎁は「その評価軸の全体の割合 × ボーナス総額」です。端数は四捨五入のため、合計が数円ずれることがあります。" : ""}</p></div>`;
 }
 
 function csv() {
-  const d = state.data; const names = d.names;
-  const lines = [["評価軸", ...names.flatMap((n) => [n, n + "(全体の%)"]), "全体"].join(",")];
-  METRICS.forEach((m) => lines.push([m.label, ...names.flatMap((n) => [m.fmt(d.byName[n][m.key]).replace(/[¥,]/g, ""), pct(d.byName[n][m.key], d.total[m.key])]), m.fmt(d.total[m.key]).replace(/[¥,]/g, "")].join(",")));
+  const d = state.data, base = visibleBase(), total = totalOf(base), names = shownNames(base), bonusOn = state.bonus > 0;
+  const num = (m, v) => m.fmt(v).replace(/[¥,]/g, "");
+  const lines = [["評価軸", ...names.flatMap((n) => bonusOn ? [n, n + "(全体の%)", n + "(配分)"] : [n, n + "(全体の%)"]), "全体"].join(",")];
+  METRICS.forEach((m) => lines.push([m.label, ...names.flatMap((n) => { const v = d.byName[n][m.key], c = [num(m, v), pct(v, total[m.key])]; if (bonusOn) c.push(state.bonusMetrics.includes(m.key) ? allocOf(n, m, total) : ""); return c; }), num(m, total[m.key])].join(",")));
   const blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `人事評価_${d.range[0]}_${d.range[1]}.csv`; a.click();
+}
+
+function setBonus(v) { state.bonus = Math.max(0, Math.round(Number(v) || 0)); try { localStorage.setItem("hyokaBonus", String(state.bonus)); } catch (e) {} render(); }
+function toggleBonusMetric(k) {
+  state.bonusMetrics = state.bonusMetrics.includes(k) ? state.bonusMetrics.filter((x) => x !== k) : [...state.bonusMetrics, k];
+  try { localStorage.setItem("hyokaBonusMetrics", JSON.stringify(state.bonusMetrics)); } catch (e) {}
+  render();
+}
+// 評価から外すスタッフは、スプレッドシートにも保存して、別の端末でも同じにする
+async function toggleExcluded(name) {
+  state.excluded = state.excluded.includes(name) ? state.excluded.filter((x) => x !== name) : [...state.excluded, name];
+  try { localStorage.setItem("hyokaExcluded", JSON.stringify(state.excluded)); } catch (e) {}
+  render();
+  apiSet("hyokaExcluded", state.excluded);
+}
+async function loadExcluded() {
+  const v = await apiGet("hyokaExcluded");
+  if (Array.isArray(v)) { state.excluded = v; try { localStorage.setItem("hyokaExcluded", JSON.stringify(v)); } catch (e) {} if (state.data) render(); }
 }
 
 function setRange(kind) {
@@ -506,22 +552,29 @@ function render() {
       <div class="quick">${[["this", "今月"], ["last", "先月"], ["3m", "直近3か月"], ["6m", "直近6か月"], ["year", "今年"]].map(([k, l]) => `<button class="chip" onclick="setRange('${k}')">${l}</button>`).join("")}</div>
       <div class="opts"><label><input type="checkbox" id="osh" ${state.showShare ? "checked" : ""}/> 全体に対する割合(％)を表示</label><label><input type="checkbox" id="oem" ${state.hideEmpty ? "checked" : ""}/> 記録のない人は隠す</label>${state.data ? `<button class="chip" onclick="csv()">⬇ CSVで保存</button>` : ""}</div>
     </div>
+    ${state.data ? `<div class="card"><div style="font-size:13px;font-weight:700;margin-bottom:8px">🎁 ボーナス総額（入れると、評価軸ごとに割合で配分します）</div>
+      <div class="rng"><input type="number" id="bonus" inputmode="numeric" min="0" step="1000" placeholder="例：300000" value="${state.bonus || ""}" style="width:200px;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:16px" /><span>円</span></div>
+      <div style="font-size:13px;font-weight:700;margin:14px 0 6px">👥 この評価に入れる人（タップで外す／戻す）</div>
+      <div class="quick">${state.data.names.map((n) => `<button class="chip ${state.excluded.includes(n) ? "off" : "on"}" onclick="toggleExcluded(${JSON.stringify(n).replace(/"/g, "&quot;")})">${state.excluded.includes(n) ? "✕ " : "✓ "}${esc(n)}</button>`).join("") || '<span class="note">対象の人がいません</span>'}</div>
+      <p class="note">外した人は、一覧にも「全体」の合計と割合にも入りません。</p></div>` : ""}
     ${state.loading ? `<div class="center-msg">読み込み中…${state.progress ? " " + state.progress : ""}</div>` : state.error ? `<div class="center-msg" style="color:#b3261e">${esc(state.error)}</div>` : state.data ? `<div class="period">${esc(periodLabel(state.data))}</div>${renderTable()}` : ""}
   </div>`;
   const mf = document.getElementById("mf"), mt = document.getElementById("mt");
   if (mf) mf.onchange = () => { if (mf.value) { state.from = mf.value; loadAll(); } };
   if (mt) mt.onchange = () => { if (mt.value) { state.to = mt.value; loadAll(); } };
+  const bn = document.getElementById("bonus");
+  if (bn) bn.onchange = () => setBonus(bn.value);
   const osh = document.getElementById("osh"), oem = document.getElementById("oem");
   if (osh) osh.onchange = () => { state.showShare = osh.checked; render(); };
   if (oem) oem.onchange = () => { state.hideEmpty = oem.checked; render(); };
 }
 function login() {
   const v = document.getElementById("pw").value;
-  if (v === CONFIG.ADMIN_PASSWORD) { state.authed = true; sessionStorage.setItem("hyokaAuthed", "1"); render(); loadAll(); }
+  if (v === CONFIG.ADMIN_PASSWORD) { state.authed = true; sessionStorage.setItem("hyokaAuthed", "1"); render(); loadAll(); loadExcluded(); }
   else { document.getElementById("pwErr").textContent = "パスワードが違います"; }
 }
 render();
-if (state.authed) loadAll();
+if (state.authed) { loadAll(); loadExcluded(); }
 
 </script>
 </body>
