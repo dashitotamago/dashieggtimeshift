@@ -558,7 +558,7 @@ function render() {
       <div class="quick">${state.data.names.map((n) => `<button class="chip ${state.excluded.includes(n) ? "off" : "on"}" onclick="toggleExcluded(${JSON.stringify(n).replace(/"/g, "&quot;")})">${state.excluded.includes(n) ? "✕ " : "✓ "}${esc(n)}</button>`).join("") || '<span class="note">対象の人がいません</span>'}</div>
       <p class="note">外した人は、一覧にも「全体」の合計と割合にも入りません。</p></div>` : ""}
     ${state.loading ? `<div class="center-msg">読み込み中…${state.progress ? " " + state.progress : ""}</div>` : state.error ? `<div class="center-msg" style="color:#b3261e">${esc(state.error)}</div>` : state.data ? `<div class="period">${esc(periodLabel(state.data))}</div>${renderTable()}` : ""}
-  </div>`;
+  <p class="note" style="text-align:center;margin-top:20px">画面バージョン：2026-12-26 00:10（ボーナス配分・評価から外す機能つき）</p></div>`;
   const mf = document.getElementById("mf"), mt = document.getElementById("mt");
   if (mf) mf.onchange = () => { if (mf.value) { state.from = mf.value; loadAll(); } };
   if (mt) mt.onchange = () => { if (mt.value) { state.to = mt.value; loadAll(); } };
