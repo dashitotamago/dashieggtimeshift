@@ -122,6 +122,7 @@ const state = {
   staffDirectory: [],
   selectedName: "",
   selectedType: null,
+  rainIn: false, // 雨天の出勤か(出勤の打刻のときだけ使う)
   history: [],
   historyLoading: false,
   checking: false,
@@ -228,6 +229,7 @@ function selectType(typeId) {
   }
   // 出勤: 身だしなみチェックを全て確認してから撮影へ
   state.selectedType = typeId;
+  state.rainIn = false;
   state.checking = true;
   state.checks = GROOMING_ITEMS.map(() => false);
   render();
@@ -238,6 +240,8 @@ const GROOMING_ITEMS = [
   "爪が短く清潔であるか、看板掲示後手袋をする",
 ];
 function toggleCheck(i) { state.checks[i] = !state.checks[i]; render(); }
+function toggleRain() { state.rainIn = !state.rainIn; render(); }
+window.toggleRain = toggleRain;
 function proceedToCamera() {
   if (!state.checks.every(Boolean)) return;
   state.checking = false;
@@ -304,6 +308,7 @@ async function commitPunch(base64) {
     time: now.toISOString(), base64: needPhoto ? base64 : null,
     photoUrl: "", fileId: "", recorded: false, lineDone: !(type === "in" && needPhoto),
     attempts: 0, lineTries: 0, lastLine: null, createdAt: now.getTime(),
+    rain: type === "in" && !!state.rainIn,
   };
   let done = false;
   if (navigator.onLine !== false) done = await processItem(item, true);
@@ -325,6 +330,7 @@ async function commitPunch(base64) {
     long = true;
   }
   state.selectedType = null;
+  state.rainIn = false;
   render();
   loadHistory();
   setTimeout(() => { state.resultMsg = null; render(); }, long ? 10000 : 3000);
@@ -345,7 +351,7 @@ async function processItem(item, quick) {
   }
   // 2) 打刻記録(同じ時刻の記録はサーバー側で二重登録されない)
   if (!item.recorded) {
-    const ok = await savePunchReliably(item.key, { type: item.type, time: item.time, photoUrl: item.photoUrl || "" }, tries);
+    const ok = await savePunchReliably(item.key, Object.assign({ type: item.type, time: item.time, photoUrl: item.photoUrl || "" }, item.rain ? { rain: true } : {}), tries);
     if (!ok) return false;
     item.recorded = true;
     item.base64 = null; // 送信済みの写真データは端末から消す
@@ -566,6 +572,10 @@ function render() {
             <input type="checkbox" style="width:26px;height:26px;flex:none" ${state.checks[i] ? "checked" : ""} onchange="toggleCheck(${i})" />
             <span>${esc(t)}</span>
           </label>`).join("")}
+        <label style="display:flex;align-items:center;gap:12px;padding:14px 8px;margin-top:10px;border-radius:8px;background:#EAF2FB;font-size:17px;cursor:pointer">
+          <input type="checkbox" style="width:26px;height:26px;flex:none" ${state.rainIn ? "checked" : ""} onchange="toggleRain()" />
+          <span>☔ 雨天の出勤（雨の日は遅刻にカウントしません）</span>
+        </label>
         <div class="cam-actions" style="margin-top:14px">
           <button class="btn-cancel" onclick="cancelChecklist()">キャンセル</button>
           <button class="btn-capture" onclick="proceedToCamera()" ${all ? "" : "disabled"}>📸 撮影へ進む</button>
