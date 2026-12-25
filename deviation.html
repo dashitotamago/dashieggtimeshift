@@ -126,6 +126,7 @@ function calcHoursForPunches(records) {
   const grossMin = hmDiffMinutes(inRec.time, outRec.time);
   return grossMin > 0 ? grossMin / 60 : 0;
 }
+function isRainDay(records) { return Array.isArray(records) && records.some((r) => r && r.type === "in" && r.rain); }
 function firstInTime(records) {
   const sorted = records.filter((r) => r.type === "in").sort((a, b) => new Date(a.time) - new Date(b.time));
   return sorted.length ? new Date(sorted[0].time) : null;
@@ -550,7 +551,7 @@ async function loadLateSummary() {
     if (!inTime) continue;
     attendanceEvents.push({ name: p.name, dateStr: p.dStr });
     const actualMin = inTime.getHours() * 60 + inTime.getMinutes();
-    if (actualMin - scheduledStartMin > CONFIG.LATE_GRACE_MINUTES && !closedDays.has(p.dStr)) lateEvents.push({ name: p.name, dateStr: p.dStr });
+    if (actualMin - scheduledStartMin > CONFIG.LATE_GRACE_MINUTES && !closedDays.has(p.dStr) && !isRainDay(records)) lateEvents.push({ name: p.name, dateStr: p.dStr });
   }
 
   const monthStart = new Date(state.cursor.getFullYear(), state.cursor.getMonth(), 1);
