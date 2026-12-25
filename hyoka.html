@@ -40,6 +40,7 @@
   .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; } .lb { font-size:12px; color:var(--muted); margin-bottom:4px; }
   .big2 { font-size:22px; font-weight:700; } .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; margin-top:14px; padding-top:12px; border-top:1px solid #EFEAE0; }
   .inp { border:1px solid var(--border); border-radius:6px; padding:8px; font-size:16px; }
+  .gonerow { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:6px; font-size:13px; } .gonerow > span:first-child { min-width:170px; }
   td.top .v { color:var(--green); } td.top-bad .v { color:var(--rose); }
 </style>
 </head>
@@ -343,7 +344,7 @@ function wageFor(entry, mKey, ov) {
   }
   return Number(entry.wage) || 0;
 }
-const EMPTY = () => ({ shiftDays: 0, workDays: 0, shiftHours: 0, workHours: 0, budgetAchieved: 0, budgetWorked: 0, late: 0, cost: 0 });
+const EMPTY = () => ({ shiftDays: 0, workDays: 0, shiftHours: 0, workHours: 0, budgetAchieved: 0, budgetWorked: 0, late: 0, cost: 0, unk: 0 });
 
 // 1か月ぶんを、スタッフ画面・月次給与集計と同じ数え方で集計する
 async function computeMonth(mKey) {
@@ -418,11 +419,15 @@ async function computeMonth(mKey) {
     }
     if (eN) ocBy[eN] = (ocBy[eN] || 0) + 1; if (lN) ocBy[lN] = (ocBy[lN] || 0) + 1;
   }
-  const wageByName = {};
   for (const n in by) {
-    const entry = dir.find((x) => x.name === n) || { name: n, wage: 0, wageHistory: [] };
-    const w = wageFor(entry, mKey, wageOv); wageByName[n] = w;
+    const entry = dir.find((x) => x.name === n);
+    let w = 0, known = true;
+    if (entry) w = wageFor(entry, mKey, wageOv);
+    else if (Object.prototype.hasOwnProperty.call(wageOv, n) && !isNaN(Number(wageOv[n]))) w = Number(wageOv[n]); // 削除済みでも、その月だけの時給が残っていれば使う
+    else if (state.goneWage && state.goneWage[n] != null && isFinite(Number(state.goneWage[n]))) w = Number(state.goneWage[n]); // 手入力した時給
+    else known = false; // 削除済みで時給が分からない
     by[n].cost = by[n].workHours * w + (ocBy[n] || 0) * (2 / 60) * w;
+    if (!known && by[n].workHours > 0) by[n].unk = 1;
   }
   // 売上: レジ締めの記録(税込)。無い月は、定時報告のクローズ報告の売上(税抜)を税込に換算して使う
   let incl = 0, days = 0, src = "none";
@@ -441,6 +446,7 @@ async function computeMonth(mKey) {
 async function loadAll() {
   state.loading = true; state.error = ""; state.progress = ""; render();
   try {
+    { const gw = await apiGet("hyokaGoneWage"); state.goneWage = gw && typeof gw === "object" ? gw : {}; }
     let a = state.from, b = state.to; if (a > b) { const t = a; a = b; b = t; }
     const months = monthsBetween(a, b);
     const results = [];
@@ -457,7 +463,9 @@ async function loadAll() {
     const total = EMPTY(); names.forEach((n) => { for (const k in total) total[k] += byName[n][k]; });
     const sales = { incl: 0, days: 0, teijiMonths: [], noneMonths: [] };
     results.forEach((r) => { sales.incl += r.sales.incl; sales.days += r.sales.days; if (r.sales.src === "teiji") sales.teijiMonths.push(r.sales.mKey); if (r.sales.src === "none") sales.noneMonths.push(r.sales.mKey); });
-    state.data = { names, byName, total, months, range: [a, b], sales };
+    // 支払った人件費は、削除したスタッフも含めた全員の合計
+    const goneNames = Object.keys(byName).filter((n) => !dirOrder.includes(n) && (byName[n].workHours > 0 || byName[n].cost > 0));
+    state.data = { names, byName, total, months, range: [a, b], sales, goneNames };
     await loadSalesManual();
   } catch (e) { console.error(e); state.error = "データを読み込めませんでした。通信を確認して、もう一度お試しください。"; }
   state.loading = false; state.progress = ""; render();
@@ -476,6 +484,7 @@ const pct = (v, t) => (t > 0 ? Math.round((v / t) * 1000) / 10 : 0);
 
 function periodLabel(d) { const [a, b] = d.range; const f = (k) => k.replace("-", "年") + "月"; return a === b ? f(a) : `${f(a)} 〜 ${f(b)}（${d.months.length}か月）`; }
 
+function paidTotal() { const d = state.data; let c = 0, h = 0, g = 0, gh = 0, ex = 0, exh = 0; for (const n in d.byName) { const o = d.byName[n]; c += o.cost; h += o.workHours; if (d.goneNames.includes(n)) { g += o.cost; gh += o.workHours; } else if (state.excluded.includes(n)) { ex += o.cost; exh += o.workHours; } } return { cost: c, hours: h, gone: g, goneHours: gh, excluded: ex, excludedHours: exh }; }
 function visibleBase() { return state.data.names.filter((n) => !state.excluded.includes(n)); }
 function totalOf(names) { const t = EMPTY(); names.forEach((n) => { for (const k in t) t[k] += state.data.byName[n][k]; }); return t; }
 function shownNames(base) { return state.hideEmpty ? base.filter((n) => Object.values(state.data.byName[n]).some((v) => v > 0)) : base; }
@@ -549,6 +558,13 @@ function setSalesManual(val) {
   apiSet(salesKey(), state.salesManual || "");
   render();
 }
+async function setGoneWage(name, val) {
+  const t = String(val).replace(/[,\s円]/g, "");
+  state.goneWage = state.goneWage || {};
+  if (t === "") delete state.goneWage[name]; else state.goneWage[name] = Math.max(0, Number(t) || 0);
+  await apiSet("hyokaGoneWage", state.goneWage);
+  loadAll();
+}
 function setTax(v) { state.tax = v; try { localStorage.setItem("hyokaTax", v); } catch (e) {} render(); }
 function setTheory(v) { state.theory = String(v).trim(); try { localStorage.setItem("hyokaTheory", state.theory); } catch (e) {} render(); }
 // 手入力は、入力したときの基準（税込／税抜）のまま持ち、表示の基準が変わったら換算する
@@ -559,10 +575,10 @@ function salesShown() {
   return Math.round(salesInclNow() * TAXF[state.tax]);
 }
 function useDiffAsBonus() { const d = laborDiff(); if (d > 0) setBonus(d); }
-function laborDiff() { const S = salesShown(), c = totalOf(visibleBase()).cost, th = Number(state.theory) / 100; if (!(S > 0) || !isFinite(th) || state.theory === "") return null; return Math.round((th - c / S) * S); }
+function laborDiff() { const S = salesShown(), c = paidTotal().cost, th = Number(state.theory) / 100; if (!(S > 0) || !isFinite(th) || state.theory === "") return null; return Math.round((th - c / S) * S); }
 
 function renderSales() {
-  const d = state.data, base = visibleBase(), cost = totalOf(base).cost, S = salesShown(), auto = d.sales.incl;
+  const d = state.data, pt = paidTotal(), cost = pt.cost, S = salesShown(), auto = d.sales.incl;
   const notes = [];
   if (d.sales.teijiMonths.length) notes.push(`${d.sales.teijiMonths.join("・")}は、レジ締めの記録が無いため、定時報告の売上（税抜）を×1.1で税込に換算しています。`);
   if (d.sales.noneMonths.length) notes.push(`${d.sales.noneMonths.join("・")}は売上データがありません。必要なら手入力してください。`);
@@ -579,7 +595,7 @@ function renderSales() {
     <div class="quick">${[["incl", "税込のまま"], ["ex8", "税抜（8%）"], ["ex10", "税抜（10%）"]].map(([k, l]) => `<button class="chip ${state.tax === k ? "on" : ""}" onclick="setTax('${k}')">${l}</button>`).join("")}</div>
     <div class="kpis">
       <div><div class="lb">売上（${taxLabel}）${state.salesManual ? "・手入力" : ""}</div><div class="big2">${yen(S)}</div></div>
-      <div><div class="lb">人件費（対象者の合計）</div><div class="big2">${yen(cost)}</div></div>
+      <div><div class="lb">トータル人件費（支払った人件費の合計）</div><div class="big2">${yen(cost)}</div><div class="ex">${pt.gone > 0 || pt.excluded > 0 ? `うち 削除したスタッフ ${yen(pt.gone)}${pt.excluded > 0 ? ` ／ 評価から外した人 ${yen(pt.excluded)}` : ""}` : "全員の合計"}</div></div>
       <div><div class="lb">人件費率（人件費 ÷ 売上）</div><div class="big2" style="color:var(--orange)">${rate == null ? "—" : (Math.round(rate * 1000) / 10) + "%"}</div></div>
     </div>
     <div class="lb" style="margin-top:14px">理論人件費率（％）を指定すると、（理論人件費率 − 実際の人件費率）× 売上 が出ます</div>
@@ -589,8 +605,10 @@ function renderSales() {
       <div><div class="lb">（理論 ${state.theory}% − 実際 ${Math.round(rate * 1000) / 10}%）× 売上</div><div class="big2" style="color:${diff >= 0 ? "var(--green)" : "var(--rose)"}">${diff >= 0 ? "+" : "−"}${yen(Math.abs(diff))}</div><div class="ex">${diff >= 0 ? "理論より人件費を抑えられています" : "理論より人件費がかかっています"}</div></div>
     </div>
     ${diff > 0 ? `<button class="chip" style="margin-top:10px" onclick="useDiffAsBonus()">🎁 この金額をボーナス総額に入れる</button>` : ""}` : ""}
+    ${(d.goneNames || []).length ? `<div class="lb" style="margin-top:14px">削除したスタッフの時給（登録が無くなっているため、分かる場合は入力すると人件費に入ります）</div>
+      <div class="gone">${d.goneNames.map((n) => `<div class="gonerow"><span>${esc(n)}（${(Math.round(d.byName[n].workHours * 10) / 10)}h）${d.byName[n].unk ? '<b style="color:var(--rose)">時給不明</b>' : ""}</span><input class="inp gw" data-name="${esc(n)}" inputmode="numeric" placeholder="時給" value="${state.goneWage && state.goneWage[n] != null ? esc(state.goneWage[n]) : ""}" style="width:100px" /><span>円/時</span><span class="ex">${yen(d.byName[n].cost)}</span></div>`).join("")}</div>` : ""}
     ${notes.map((x) => `<p class="note">※ ${esc(x)}</p>`).join("")}
-    <p class="note">人件費は、下の一覧の「人件費」と同じ（評価から外した人は含みません）。売上を手入力した場合は、入力した時に選んでいた基準（税込／税抜）の金額として扱い、基準を切り替えると換算して表示します。</p></div>`;
+    <p class="note">トータル人件費は、この期間に打刻した全員の人件費の合計です。スタッフ登録から削除した人も、評価から外した人も含みます（下の一覧の「全体」は、評価に入れている人だけの合計です）。売上を手入力した場合は、入力した時に選んでいた基準（税込／税抜）の金額として扱い、基準を切り替えると換算して表示します。</p></div>`;
 }
 
 function setBonus(v) { state.bonus = Math.max(0, Math.round(Number(v) || 0)); try { localStorage.setItem("hyokaBonus", String(state.bonus)); } catch (e) {} render(); }
@@ -644,10 +662,11 @@ function render() {
       <p class="note">外した人は、一覧にも「全体」の合計と割合にも入りません。</p></div>` : ""}
     ${state.data && !state.loading ? renderSales() : ""}
     ${state.loading ? `<div class="center-msg">読み込み中…${state.progress ? " " + state.progress : ""}</div>` : state.error ? `<div class="center-msg" style="color:#b3261e">${esc(state.error)}</div>` : state.data ? `<div class="period">${esc(periodLabel(state.data))}</div>${renderTable()}` : ""}
-  <p class="note" style="text-align:center;margin-top:20px">画面バージョン：2026-12-26 01:00（売上・人件費率・理論人件費率つき／売上の手入力は税抜でも可）</p></div>`;
+  <p class="note" style="text-align:center;margin-top:20px">画面バージョン：2026-12-26 01:20（トータル人件費は削除したスタッフも含む）</p></div>`;
   const mf = document.getElementById("mf"), mt = document.getElementById("mt");
   if (mf) mf.onchange = () => { if (mf.value) { state.from = mf.value; loadAll(); } };
   if (mt) mt.onchange = () => { if (mt.value) { state.to = mt.value; loadAll(); } };
+  document.querySelectorAll(".gw").forEach((el) => { el.onchange = () => setGoneWage(el.dataset.name, el.value); });
   const si = document.getElementById("salesIn"), ti = document.getElementById("theoryIn");
   if (si) si.onchange = () => setSalesManual(si.value);
   if (ti) ti.onchange = () => setTheory(ti.value);
