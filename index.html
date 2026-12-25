@@ -700,7 +700,7 @@ async function loadMyRecord() {
     const now = new Date(realNow.getFullYear(), realNow.getMonth() - (state.myRecordOffset || 0), 1);
     const mKey = monthKey(now);
     const mb = await apiBatch(
-      [`config:${mKey}`, `slotsConfig`, `confirmed:${mKey}`, `payrollBonus:${mKey}`, "bonusPlans"],
+      [`config:${mKey}`, `slotsConfig`, `confirmed:${mKey}`, `payrollBonus:${mKey}`, "bonusPlans", `payrollWageOverride:${mKey}`, "employmentInsuranceRate", "staffList"],
       [`slotsConfig:`, `teijiReport:${mKey}-`, `punch:${mKey}`]
     );
     const cfg = mb.values[`config:${mKey}`] || null, slotsCfg = mb.values["slotsConfig"] || null;
@@ -718,7 +718,41 @@ async function loadMyRecord() {
     const holidaySlotsM = pickSlots("holiday", snap, slotsCfg);
     const holidayEndSlotsM = pickSlots("holidayEnd", snap, slotsCfg);
     const confirmedM = conf || {};
-    const myWage = wageOf(state.staffName, mKey);
+    // ---- 月次給与集計(payroll.html)と同じ計算で、自分の給与を出す ----
+    const dirList = mb.values["staffList"] ? normalizeStaffDirectory(mb.values["staffList"]) : state.staffDirectory;
+    const myEntry = dirList.find((x) => x.name === state.staffName) || { name: state.staffName, wage: 0, wageHistory: [] };
+    const wageOv = mb.values[`payrollWageOverride:${mKey}`] || {};
+    const hasWageOv = Object.prototype.hasOwnProperty.call(wageOv, state.staffName) && !isNaN(Number(wageOv[state.staffName]));
+    const normalWage = (() => {
+      if (Array.isArray(myEntry.wageHistory) && myEntry.wageHistory.length) {
+        const ap = myEntry.wageHistory.filter((h) => h.from <= mKey).sort((a, b) => a.from.localeCompare(b.from));
+        if (ap.length) return Number(ap[ap.length - 1].wage) || 0;
+      }
+      return Number(myEntry.wage) || 0;
+    })();
+    const myWage = hasWageOv ? Number(wageOv[state.staffName]) : normalWage;
+    const insRateRaw = mb.values["employmentInsuranceRate"];
+    const insRate = insRateRaw != null && isFinite(Number(insRateRaw)) ? Number(insRateRaw) : 0.5;
+    // 日ごとに「最初に出勤した人」「最後に退勤した人」へ、時給の2分相当を上乗せ(月次給与集計と同じ)
+    let openCloseCount = 0;
+    {
+      const byDate = {};
+      const allPunch = mb.lists[`punch:${mKey}`] || {};
+      for (const key in allPunch) {
+        const parts = key.split(":"); if (parts.length < 3) continue;
+        (byDate[parts[1]] = byDate[parts[1]] || []).push({ name: parts.slice(2).join(":"), records: allPunch[key] || [] });
+      }
+      for (const ds in byDate) {
+        let eIn = null, eName = null, lOut = null, lName = null;
+        for (const pp of byDate[ds]) for (const r of pp.records) {
+          const t = new Date(r.time);
+          if (r.type === "in" && (eIn === null || t < eIn)) { eIn = t; eName = pp.name; }
+          if (r.type === "out" && (lOut === null || t > lOut)) { lOut = t; lName = pp.name; }
+        }
+        if (eName === state.staffName) openCloseCount++;
+        if (lName === state.staffName) openCloseCount++;
+      }
+    }
 
     function isNonWorkingM(d, dKey) {
       const dow = d.getDay();
@@ -805,7 +839,10 @@ async function loadMyRecord() {
     }
 
     state.myRecord = {
-      rows, hoursTotal, wageTotal: hoursTotal * myWage, lateCount,
+      rows, hoursTotal, wageTotal: hoursTotal * myWage + openCloseCount * (2 / 60) * myWage, lateCount,
+      wage: myWage, wageIsOverride: hasWageOv, normalWage, openCloseCount, openClosePay: openCloseCount * (2 / 60) * myWage,
+      insurance: !!myEntry.insurance, insRate,
+      insFee: myEntry.insurance ? Math.round((hoursTotal * myWage + openCloseCount * (2 / 60) * myWage + myBonus) * insRate / 100) : 0,
       confirmedTotal, confirmedFirstHalf, confirmedSecondHalf,
       bonus: myBonus,
       plans: myPlans.map((pl) => ({ total: Math.round(pl.total), startMonth: pl.startMonth, months: Math.max(1, Math.floor(Number(pl.months) || 1)), thisMonth: bonusShare(pl, mKey), idx: monthIndexOf(mKey, pl.startMonth) })),
@@ -1552,6 +1589,18 @@ function renderMyRecordTab() {
         <div><div style="font-size:11px;color:var(--muted)">自分が入った日の予算達成</div><div style="font-size:20px;font-weight:700">${rec.budget.mine.achieved}回<span style="font-size:12px;font-weight:400;color:var(--muted)"> / ${rec.budget.mine.worked}日</span></div></div>
         ${rec.bonus > 0 ? `<div><div style="font-size:11px;color:var(--muted)">${rec.offset === 0 ? "今月" : "この月"}のボーナス</div><div style="font-size:20px;font-weight:700;color:var(--orange)">${fmtYen(rec.bonus)}</div></div>` : ""}
       </div>
+      <div style="margin-top:12px;padding:10px;border-radius:8px;background:#f4f7fb;border:1px solid #d5dfec;font-size:13px">
+        <div style="font-weight:700;margin-bottom:6px">💴 給与の内訳（月次給与集計と同じ計算）</div>
+        <table style="width:100%;font-size:13px"><tbody>
+          <tr><td>${rec.offset === 0 ? "今月" : "この月"}の時給${rec.wageIsOverride ? `<span style="color:var(--orange);font-size:11px">（この月だけの時給）</span>` : ""}</td><td style="text-align:right;font-weight:700">${fmtYen(rec.wage)}${rec.wageIsOverride && rec.normalWage !== rec.wage ? `<span style="font-weight:400;color:var(--muted);font-size:11px">（通常 ${fmtYen(rec.normalWage)}）</span>` : ""}</td></tr>
+          <tr><td>労働時間 ${rec.hoursTotal.toFixed(1)}h × 時給</td><td style="text-align:right">${fmtYen(rec.hoursTotal * rec.wage)}</td></tr>
+          ${rec.openCloseCount ? `<tr><td>開店・閉店の上乗せ（${rec.openCloseCount}回 × 2分相当）</td><td style="text-align:right">${fmtYen(rec.openClosePay)}</td></tr>` : ""}
+          <tr><td><b>給与</b></td><td style="text-align:right"><b>${fmtYen(rec.wageTotal)}</b></td></tr>
+          ${rec.bonus > 0 ? `<tr><td>ボーナス</td><td style="text-align:right">${fmtYen(rec.bonus)}</td></tr>` : ""}
+          <tr><td>雇用保険料${rec.insurance ? `（料率 ${rec.insRate}%）` : ""}</td><td style="text-align:right;color:var(--rose)">${rec.insurance ? "−" + fmtYen(rec.insFee) : "なし（対象外）"}</td></tr>
+          <tr style="border-top:1px solid #d5dfec"><td><b>振込額${rec.offset === 0 ? "の見込み" : ""}</b></td><td style="text-align:right;font-size:17px"><b>${fmtYen(rec.wageTotal + rec.bonus - rec.insFee)}</b></td></tr>
+        </tbody></table>
+      </div>
       ${(rec.plans || []).map((pl) => {
         const base = Math.floor(pl.total / pl.months), last = pl.total - base * (pl.months - 1);
         const st = pl.idx < 0 ? "開始前" : pl.idx >= pl.months ? "支給完了" : `この月 ${fmtYen(pl.thisMonth)}（${pl.idx + 1}/${pl.months}回目）`;
@@ -1561,7 +1610,7 @@ function renderMyRecordTab() {
           <div style="font-weight:700;color:var(--orange);margin-top:2px">${st}</div>
         </div>`;
       }).join("")}
-      <p style="font-size:11px;color:var(--muted2);margin-top:8px">給与見込みは、今月これまでの打刻から計算した時給ベースの概算です。実際の支給額とは異なる場合があります。</p>
+      <p style="font-size:11px;color:var(--muted2);margin-top:8px">給与は、打刻（出勤〜退勤）・時給・ボーナス・雇用保険料から、月次給与集計と同じ計算で出しています。今月は、これまでの打刻分までの見込みです。</p>
     </div>
     ${budgetMonthly}
     <div class="card" style="margin-top:12px">
