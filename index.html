@@ -190,6 +190,7 @@ function calcHoursForPunches(records) {
   const grossMin = hmDiffMinutes(inRec.time, outRec.time);
   return grossMin > 0 ? grossMin / 60 : 0;
 }
+function isRainDay(records) { return Array.isArray(records) && records.some((r) => r && r.type === "in" && r.rain); }
 function firstInTime(records) {
   const sorted = records.filter((r) => r.type === "in").sort((a, b) => new Date(a.time) - new Date(b.time));
   return sorted.length ? new Date(sorted[0].time) : null;
@@ -818,7 +819,7 @@ async function loadMyRecord() {
       if (scheduledStartMin !== null && inTime) {
         const actualMin = inTime.getHours() * 60 + inTime.getMinutes();
         lateMinutes = actualMin - scheduledStartMin;
-        isLate = lateMinutes > CONFIG.LATE_GRACE_MINUTES && !closedDays.has(dKey);
+        isLate = lateMinutes > CONFIG.LATE_GRACE_MINUTES && !closedDays.has(dKey) && !isRainDay(records);
       }
       if (isLate) lateCount++;
 
@@ -835,6 +836,7 @@ async function loadMyRecord() {
         outLabel: outRec ? timeLabel(new Date(outRec.time)) : "-",
         isLate,
         lateMinutes,
+        rain: isRainDay(records),
       });
     }
 
@@ -1559,7 +1561,7 @@ function renderMyRecordTab() {
       <td>${r.inLabel}</td>
       <td>${r.outLabel}</td>
       <td>${r.hours.toFixed(1)}h</td>
-      <td>${r.isLate ? `<span style="color:var(--rose);font-weight:700">遅刻 ${r.lateMinutes}分</span>` : ""}</td>
+      <td>${r.isLate ? `<span style="color:var(--rose);font-weight:700">遅刻 ${r.lateMinutes}分</span>` : ""}${r.rain ? `<span style="color:#2f6aa8">☔ 雨天出勤${r.lateMinutes > CONFIG.LATE_GRACE_MINUTES ? "（遅刻にしません）" : ""}</span>` : ""}</td>
     </tr>`;
   }
   const offLabels = ["今月", "先月", "2か月前", "3か月前", "4か月前", "5か月前", "6か月前"];
